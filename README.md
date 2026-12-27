@@ -46,7 +46,7 @@ The headline metric is **cost per merged verified change (CPMC)**: all model spe
 
 ![Cost per merged verified change for the four planned architectures](reports/replay/charts/1_cpmc_by_architecture.png)
 
-The [full report](reports/replay/report.md) has the intervals, the prefix sizes, the cache study, the results with every ticket included, and a list of all 27 runs. The [article](docs/architecture-article.md) explains what we learned.
+The [full report](reports/replay/report.md) has the intervals, the prefix sizes, the cache study, the results with every ticket included, and a list of all 27 runs. The [article](docs/architecture-article.md) explains what we learned. The [video](docs/video.mp4) shows the main results in under three minutes, without sound.
 <!-- results:end -->
 
 See also the [recipe](docs/recipe.md), a [one-page case study](docs/case-study.md) and the [article](docs/architecture-article.md).
