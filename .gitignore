@@ -10,7 +10,5 @@ work/
 runs/
 reports/*
 !reports/replay/
-# Large, and rebuilt by `make replay`
-reports/replay/calls.csv
-reports/replay/tickets.csv
+# Rebuilt by `make replay`
 reports/replay/charts/*.svg

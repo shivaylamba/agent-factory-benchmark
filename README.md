@@ -57,7 +57,7 @@ See also the [recipe](docs/recipe.md), a [one-page case study](docs/case-study.m
 make replay
 ```
 
-This rebuilds every table and chart from the recorded event logs in `replay/`. It makes no network call. Output goes to `reports/replay/`, starting with `report.md`.
+This rebuilds every table and chart from the recorded event logs in `replay/`. It makes no network call. Output goes to `reports/replay/`, starting with `report.md`. The raw cost data is there too: `calls.csv` has one row per model call, with its tokens, cached tokens, price, cost and latency, and `tickets.csv` has one row per ticket and run.
 
 ## Run it yourself
 
