@@ -1,0 +1,15 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index 1e934a3..31600c1 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2135,8 +2135,8 @@ class MySQLDDLCompiler(
+             "SUBPARTITION_BY",
+         ]
+ 
+-        nonpart_options = set(opts).difference(partition_options)
+-        part_options = set(opts).intersection(partition_options)
++        nonpart_options = [opt for opt in opts if opt not in partition_options]
++        part_options = [opt for opt in opts if opt in partition_options]
+ 
+         for opt in topological.sort(
+             [

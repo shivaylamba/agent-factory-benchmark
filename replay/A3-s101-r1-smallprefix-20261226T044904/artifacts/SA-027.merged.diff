@@ -1,0 +1,43 @@
+diff --git a/doc/build/changelog/unreleased_20/13522.rst b/doc/build/changelog/unreleased_20/13522.rst
+new file mode 100644
+index 0000000..4a26437
+--- /dev/null
++++ b/doc/build/changelog/unreleased_20/13522.rst
+@@ -0,0 +1,9 @@
++.. change::
++    :tags: bug, postgresql, reflection
++    :tickets: 13522
++
++    Fixed issue where PostgreSQL reflection would not recognize columns of
++    type ``tsquery`` or ``regconfig``, emitting a warning and returning
++    :class:`_types.NullType`.  These columns now reflect as the
++    :class:`_postgresql.TSQUERY` and :class:`_postgresql.REGCONFIG` types,
++    respectively.
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 51f90d4..01b99c4 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -1923,6 +1923,7 @@ from .types import REGCLASS as REGCLASS
+ from .types import REGCONFIG as REGCONFIG  # noqa: F401
+ from .types import TIME as TIME
+ from .types import TIMESTAMP as TIMESTAMP
++from .types import TSQUERY as TSQUERY
+ from .types import TSVECTOR as TSVECTOR
+ from ... import exc
+ from ... import schema
+@@ -2118,6 +2119,7 @@ ischema_names = {
+     "macaddr8": MACADDR8,
+     "money": MONEY,
+     "oid": OID,
++    "regconfig": REGCONFIG,
+     "regclass": REGCLASS,
+     "double precision": DOUBLE_PRECISION,
+     "timestamp": TIMESTAMP,
+@@ -2131,6 +2133,7 @@ ischema_names = {
+     "boolean": BOOLEAN,
+     "interval": INTERVAL,
+     "tsvector": TSVECTOR,
++    "tsquery": TSQUERY,
+ }
+ 
+ 

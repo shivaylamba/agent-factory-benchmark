@@ -1,0 +1,43 @@
+diff --git a/doc/build/changelog/unreleased_21/13508.rst b/doc/build/changelog/unreleased_21/13508.rst
+new file mode 100644
+index 0000000..bb8acdc
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13508.rst
+@@ -0,0 +1,9 @@
++.. change::
++    :tags: bug, postgresql
++    :tickets: 13508
++
++    Added the PostgreSQL ``tsquery`` and ``regconfig`` server types to the
++    dialect's reflection type lookup, so that columns of these types are
++    reflected as :class:`_postgresql.TSQUERY` and
++    :class:`_postgresql.REGCONFIG` rather than falling back to
++    :class:`_types.NullType` with an "unrecognized type" warning.
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 5ce6e70..c20f234 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -1923,6 +1923,7 @@ from .types import REGCLASS as REGCLASS
+ from .types import REGCONFIG as REGCONFIG  # noqa: F401
+ from .types import TIME as TIME
+ from .types import TIMESTAMP as TIMESTAMP
++from .types import TSQUERY as TSQUERY
+ from .types import TSVECTOR as TSVECTOR
+ from ... import exc
+ from ... import schema
+@@ -2119,6 +2120,7 @@ ischema_names = {
+     "money": MONEY,
+     "oid": OID,
+     "regclass": REGCLASS,
++    "regconfig": REGCONFIG,
+     "double precision": DOUBLE_PRECISION,
+     "timestamp": TIMESTAMP,
+     "timestamp with time zone": TIMESTAMP,
+@@ -2131,6 +2133,7 @@ ischema_names = {
+     "boolean": BOOLEAN,
+     "interval": INTERVAL,
+     "tsvector": TSVECTOR,
++    "tsquery": TSQUERY,
+ }
+ 
+ 

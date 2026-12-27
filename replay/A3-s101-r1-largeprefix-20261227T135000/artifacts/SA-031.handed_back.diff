@@ -1,0 +1,74 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 9db9795..aa13b62 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6134,11 +6134,40 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        def _froms_of_setup_joins(
++            setup_joins: Tuple[_SetupJoinsElement, ...],
++        ) -> Iterator[FromClause]:
++            # both the join target and the explicit left side of a
++            # join_from() are FROM elements of this statement
++            return itertools.chain(
++                _from_objects(
++                    *[
++                        elem[0]
++                        for elem in setup_joins
++                        if hasattr(elem[0], "_from_objects")
++                    ]
++                ),
++                _from_objects(
++                    *[elem[2] for elem in setup_joins if elem[2] is not None]
++                ),
++            )
++
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                _froms_of_setup_joins(self._setup_joins),
++                # entities that were moved into a _MemoizedSelectEntities
++                # by with_only_columns() are still part of this statement's
++                # FROM clause, and columns in the ON clause of their joins
++                # refer to them
++                *[
++                    itertools.chain(
++                        _from_objects(*memo._raw_columns),
++                        _froms_of_setup_joins(memo._setup_joins),
++                    )
++                    for memo in self._memoized_select_entities
++                ],
+             )
+         )
+ 
+@@ -6152,10 +6181,27 @@ class Select(
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
++
++        # a join target which has been replaced by a Join object is
++        # rendered by the join machinery at compile time; it must not also
++        # be placed in _from_obj, else the join renders twice.
++        join_targets = {
++            new_froms[elem[0]]
++            for elem in itertools.chain(
++                self._setup_joins,
++                *[
++                    memo._setup_joins
++                    for memo in self._memoized_select_entities
++                ],
++            )
++            if elem[0] in new_froms
++        }
++
+         add_froms = (
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(join_targets)
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

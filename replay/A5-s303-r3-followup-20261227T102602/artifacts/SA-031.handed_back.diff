@@ -1,0 +1,43 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 156176d..a2d49eb 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6127,6 +6127,17 @@ class Select(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+                 _from_objects(*[elem[0] for elem in self._setup_joins]),
++                *[
++                    _from_objects(*memo._raw_columns)
++                    for memo in self._memoized_select_entities
++                ],
++                *[
++                    _from_objects(
++                        *[elem[0] for elem in memo._setup_joins]
++                    )
++                    for memo in self._memoized_select_entities
++                ],
++                self._from_obj,
+             )
+         )
+ 
+@@ -6140,10 +6151,20 @@ class Select(
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
++
++        # a join target that was replaced with a Join object is already
++        # rendered as part of the setup joins; don't also add it to the
++        # FROM collection or it will render twice.
++        setup_join_targets = {
++            new_froms[elem[0]]
++            for elem in self._setup_joins
++            if elem[0] in new_froms
++        }
+         add_froms = (
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(setup_join_targets)
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

@@ -1,0 +1,16 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 0dcef4d..4897b22 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5034,6 +5034,11 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+         )
+ 
+     def _parse_fk(self, condef):
++        # PostgreSQL 18 temporal foreign keys mark the last column with the
++        # PERIOD keyword; it is not part of the column name.
++        qtoken = r'(?:"(?:[^"]|"")+"|[\w]+?)'
++        condef = re.sub(rf"(?:PERIOD\s+)?({qtoken})", r"\1", condef)
++
+         FK_REGEX = self._fk_regex_pattern
+         m = re.search(FK_REGEX, condef).groups()
+ 

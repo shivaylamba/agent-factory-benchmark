@@ -1,0 +1,30 @@
+diff --git a/lib/sqlalchemy/orm/bulk_persistence.py b/lib/sqlalchemy/orm/bulk_persistence.py
+index 46b30f8..5a96875 100644
+--- a/lib/sqlalchemy/orm/bulk_persistence.py
++++ b/lib/sqlalchemy/orm/bulk_persistence.py
+@@ -1898,6 +1898,10 @@ class _BulkORMUpdate(_BulkUDCompileState, UpdateDMLState):
+             and c in mapper._columntoproperty
+             and c.key not in evaluated_keys
+         }
++        # columns that are SET to a SQL expression that can't be evaluated
++        # in Python, as well as server-side onupdate columns, are expired
++        # on every matched object so that the new value is loaded from the
++        # database on next access.
+         to_expire = {
+             mapper._columntoproperty[c].key
+             for c in postfetch_cols
+@@ -1933,9 +1937,11 @@ class _BulkORMUpdate(_BulkUDCompileState, UpdateDMLState):
+             # attributes that were formerly modified instead get expired.
+             # this only gets hit if the session had pending changes
+             # and autoflush were set to False.
+-            to_expire = attrib.intersection(dict_).difference(to_evaluate)
+-            if to_expire:
+-                state._expire_attributes(dict_, to_expire)
++            to_expire_modified = attrib.intersection(dict_).difference(
++                to_evaluate
++            )
++            if to_expire_modified:
++                state._expire_attributes(dict_, to_expire_modified)
+ 
+             states.add(state)
+         session._register_altered(states)

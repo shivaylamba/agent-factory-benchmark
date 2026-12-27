@@ -1,0 +1,26 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..db9002a 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -357,6 +357,9 @@ class _OneToManyDP(_DependencyProcessor):
+                     (child_saves, after_save),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
++                    (child_post_updates, parent_deletes),
++                    (child_post_updates, child_deletes),
++                    (child_saves, before_delete),
+                     (before_delete, child_pre_updates),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+@@ -423,8 +426,9 @@ class _OneToManyDP(_DependencyProcessor):
+                 else:
+                     uow.dependencies.update(
+                         [
+-                            (before_delete, child_pre_updates),
+-                            (child_pre_updates, delete_parent),
++                            (child_action, before_delete),
++                            (before_delete, child_post_updates),
++                            (child_post_updates, delete_parent),
+                         ]
+                     )
+         elif not isdelete:

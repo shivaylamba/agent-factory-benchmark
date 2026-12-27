@@ -1,0 +1,77 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..34aac48 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -357,6 +357,7 @@ class _OneToManyDP(_DependencyProcessor):
+                     (child_saves, after_save),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
++                    (child_post_updates, parent_deletes),
+                     (before_delete, child_pre_updates),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..75f40b6 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -423,6 +423,28 @@ def _collect_insert_commands(
+         )
+ 
+ 
++def _post_update_cols(uowtransaction, state, mapper):
++    """Return the set of columns which will be handled by a post update
++    operation for the given state.
++
++    Columns which are set by a post update operation should not be
++    included in the regular UPDATE statement emitted for the state; the
++    post update will set these columns, such as when a deleted parent's
++    foreign keys are being set to NULL.
++
++    """
++    if uowtransaction is None:
++        return ()
++
++    states, cols = uowtransaction.post_update_states.get(
++        mapper.base_mapper, ((), ())
++    )
++    if state in states:
++        return cols
++    else:
++        return ()
++
++
+ def _collect_update_commands(
+     uowtransaction,
+     table,
+@@ -467,6 +489,9 @@ def _collect_update_commands(
+             value_params = {}
+ 
+         propkey_to_col = mapper._propkey_to_col[table]
++        post_update_cols = _post_update_cols(
++            uowtransaction, state, mapper
++        )
+ 
+         if bulk:
+             # keys here are mapped attribute keys, so
+@@ -486,6 +511,10 @@ def _collect_update_commands(
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
++                if col in post_update_cols:
++                    # this column is being handled by a post update
++                    continue
++
+                 if hasattr(value, "__clause_element__") or isinstance(
+                     value, sql.ClauseElement
+                 ):
+@@ -520,7 +549,9 @@ def _collect_update_commands(
+                 # history is only in a different table than the one
+                 # where the version_id_col is.  This logic was lost
+                 # from 0.9 -> 1.0.0 and restored in 1.0.6.
+-                for prop in mapper._columntoproperty.values():
++                for col, prop in mapper._columntoproperty.items():
++                    if col in post_update_cols:
++                        continue
+                     history = state.manager[prop.key].impl.get_history(
+                         state, state_dict, attributes.PASSIVE_NO_INITIALIZE
+                     )

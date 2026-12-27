@@ -1,0 +1,41 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/asyncpg.py b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+index 24b04a8..a9cf651 100644
+--- a/lib/sqlalchemy/dialects/postgresql/asyncpg.py
++++ b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+@@ -893,6 +893,10 @@ class AsyncAdapt_asyncpg_connection(
+             )
+             await self._transaction.start()
+         except Exception as error:
++            # if the transaction failed to start, don't leave a stale
++            # transaction object in place, as a subsequent rollback()
++            # would raise InterfaceError and mask the original error
++            self._transaction = None
+             self._handle_exception(error)
+ 
+     async def _call_and_discard(self, fn: Callable[[], Awaitable[Any]]):
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index b49890a..21a783e 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -1279,7 +1279,20 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         """
+ 
+         if self._transaction:
+-            self._transaction.close()
++            try:
++                self._transaction.close()
++            except BaseException as e:
++                # the rollback failed; the DBAPI connection is still
++                # checked out.  Return it to the pool so that it is not
++                # leaked, then re-raise the original error.  If the
++                # failure was a disconnect, the connection has already
++                # been invalidated.
++                if self._dbapi_connection is not None:
++                    conn = self._dbapi_connection
++                    conn.close()
++                    self._dbapi_connection = None
++                    self.__can_reconnect = False
++                raise
+             skip_reset = True
+         else:
+             skip_reset = False

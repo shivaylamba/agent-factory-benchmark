@@ -1,0 +1,43 @@
+diff --git a/lib/sqlalchemy/orm/loading.py b/lib/sqlalchemy/orm/loading.py
+index ef25362..5ee411a 100644
+--- a/lib/sqlalchemy/orm/loading.py
++++ b/lib/sqlalchemy/orm/loading.py
+@@ -1297,7 +1297,28 @@ def _load_subclass_via_in(
+             if not states:
+                 return
+ 
+-        orig_query = context.query
++        orig_query = context.compile_state.select_statement
++
++        if orig_query is context.user_passed_query:
++            new_options = orig_query._with_options
++        else:
++            cached_options = orig_query._with_options
++            uncached_options = context.user_passed_query._with_options
++
++            # propagate compile state options from the original query,
++            # updating their "extra_criteria" as necessary.
++            # note this will create a different cache key than
++            # "orig" options if extra_criteria is present, because the copy
++            # of extra_criteria will have different boundparam than that of
++            # the QueryableAttribute in the path
++            new_options = [
++                orig_opt._adapt_cached_option_to_uncached_option(
++                    context, uncached_opt
++                )
++                for orig_opt, uncached_opt in zip(
++                    cached_options, uncached_options
++                )
++            ]
+ 
+         if path.parent:
+             enable_opt_lcl = enable_opt._prepend_path(path)
+@@ -1306,7 +1327,7 @@ def _load_subclass_via_in(
+             enable_opt_lcl = enable_opt
+             disable_opt_lcl = disable_opt
+         options = (
+-            (enable_opt_lcl,) + orig_query._with_options + (disable_opt_lcl,)
++            (enable_opt_lcl,) + tuple(new_options) + (disable_opt_lcl,)
+         )
+ 
+         q2 = q.options(*options)

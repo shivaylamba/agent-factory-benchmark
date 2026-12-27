@@ -1,0 +1,43 @@
+diff --git a/doc/build/changelog/unreleased_21/sa025.rst b/doc/build/changelog/unreleased_21/sa025.rst
+new file mode 100644
+index 0000000..563c4eb
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/sa025.rst
+@@ -0,0 +1,13 @@
++.. change::
++    :tags: bug, orm
++    :tickets: SA-025
++
++    Fixed issue where applying two loader options along the same relationship
++    with different :meth:`_orm.PropComparator.of_type` targets, such as
++    ``joinedload(A.bs.of_type(aliased(B1)))`` combined with
++    ``joinedload(A.bs.of_type(aliased(B2)))``, would fail during compilation
++    with a bare ``AssertionError``.  This now raises
++    :class:`.InvalidRequestError` with a message indicating that a single
++    :func:`_orm.with_polymorphic` object including all of the target classes
++    should be used instead.  The same error is raised for
++    :func:`_orm.selectinload` and :func:`_orm.contains_eager` options.
+diff --git a/lib/sqlalchemy/orm/strategy_options.py b/lib/sqlalchemy/orm/strategy_options.py
+index 60354e6..09a9ef2 100644
+--- a/lib/sqlalchemy/orm/strategy_options.py
++++ b/lib/sqlalchemy/orm/strategy_options.py
+@@ -2086,6 +2086,19 @@ class _AttributeStrategyLoad(_LoadElement):
+         if key in context:
+             existing_aliased_insp = context[key]
+             this_aliased_insp = pwpi
++            if existing_aliased_insp.mapper is not this_aliased_insp.mapper:
++                raise sa_exc.InvalidRequestError(
++                    "Can't combine of_type() targets %s and %s along the "
++                    "relationship %s in the same query. To load multiple "
++                    "subclasses along a single relationship, use a single "
++                    "with_polymorphic() object that includes all of the "
++                    "target classes."
++                    % (
++                        existing_aliased_insp,
++                        this_aliased_insp,
++                        self._path_with_polymorphic_path.path_string(),
++                    )
++                )
+             new_aliased_insp = existing_aliased_insp._merge_with(
+                 this_aliased_insp
+             )

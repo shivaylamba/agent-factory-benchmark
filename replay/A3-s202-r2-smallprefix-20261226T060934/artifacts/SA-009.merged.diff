@@ -1,0 +1,43 @@
+diff --git a/doc/build/changelog/unreleased_20/bug_9999.rst b/doc/build/changelog/unreleased_20/bug_9999.rst
+new file mode 100644
+index 0000000..fe426e5
+--- /dev/null
++++ b/doc/build/changelog/unreleased_20/bug_9999.rst
+@@ -0,0 +1,10 @@
++.. change::
++    :tags: bug, ext
++    :tickets: 9999
++
++    Fixed bug in the :mod:`sqlalchemy.ext.mutable` extension where the
++    in-place operators ``|=`` for :class:`.MutableDict` and ``*=`` for
++    :class:`.MutableList` would not mark the attribute as changed, so that
++    the new value would not be flushed.  In-place multiplication of a
++    :class:`.MutableList` by zero now also records a change, persisting an
++    empty list.
+diff --git a/lib/sqlalchemy/ext/mutable.py b/lib/sqlalchemy/ext/mutable.py
+index c2b0344..a52f5a0 100644
+--- a/lib/sqlalchemy/ext/mutable.py
++++ b/lib/sqlalchemy/ext/mutable.py
+@@ -840,6 +840,10 @@ class MutableDict(Mutable, Dict[_KT, _VT]):
+         dict.update(self, *a, **kw)
+         self.changed()
+ 
++    def __ior__(self, other: Any) -> MutableDict[_KT, _VT]:
++        self.update(other)
++        return self
++
+     if TYPE_CHECKING:
+ 
+         @overload
+@@ -953,6 +957,11 @@ class MutableList(Mutable, List[_T]):
+         list.insert(self, i, x)
+         self.changed()
+ 
++    def __imul__(self, x: SupportsIndex) -> MutableList[_T]:
++        list.__imul__(self, x)
++        self.changed()
++        return self
++
+     def remove(self, i: _T) -> None:
+         list.remove(self, i)
+         self.changed()

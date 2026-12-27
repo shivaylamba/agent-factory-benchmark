@@ -1,0 +1,21 @@
+diff --git a/lib/sqlalchemy/dialects/oracle/base.py b/lib/sqlalchemy/dialects/oracle/base.py
+index 4013d34..1e88cc8 100644
+--- a/lib/sqlalchemy/dialects/oracle/base.py
++++ b/lib/sqlalchemy/dialects/oracle/base.py
+@@ -1835,11 +1835,12 @@ class OracleCompiler(compiler.SQLCompiler):
+         raise exc.CompileError("Cannot compile bitwise_not in oracle")
+ 
+     def _render_json_extract_from_binary(self, binary, operator, **kw):
+-        literal_kw = kw.copy()
+-        literal_kw["literal_binds"] = True
+-
+         left = self.process(binary.left, **kw)
+-        right = self.process(binary.right, **literal_kw)
++        # the JSON key / path is not accepted as a bound parameter by
++        # Oracle, so render it using the literal-execute / post-compile
++        # mechanism.  this keeps the key out of the cached SQL string while
++        # still rendering it inline at execution time.
++        right = self.process(binary.right, **dict(kw, literal_execute=True))
+ 
+         if binary.type._type_affinity is sqltypes.Boolean:
+             # RETURNING clause doesn't handle true/false to 1/0

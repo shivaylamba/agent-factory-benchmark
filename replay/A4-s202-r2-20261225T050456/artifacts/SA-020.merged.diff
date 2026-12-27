@@ -1,0 +1,53 @@
+diff --git a/doc/build/changelog/unreleased_21/13508.rst b/doc/build/changelog/unreleased_21/13508.rst
+new file mode 100644
+index 0000000..49939bc
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13508.rst
+@@ -0,0 +1,13 @@
++.. change::
++    :tags: bug, orm
++    :tickets: 13508
++
++    Fixed issue in :meth:`_orm.Session.merge_all` where the method did not
++    disable autoflush for the duration of the merge operation, unlike
++    :meth:`_orm.Session.merge`.  A lazy load that occurred within the merge
++    cascade could therefore flush an object that had only been partially
++    merged, leading to integrity errors and other failures that would not
++    occur when the same objects were passed to :meth:`_orm.Session.merge` one
++    at a time.  The session's ``autoflush`` setting is now restored when
++    :meth:`_orm.Session.merge_all` completes, including when an exception is
++    raised.
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index ea36370..a62c74a 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -4119,17 +4119,18 @@ class Session(_SessionClassMethods, EventTarget):
+             # flush current contents if we expect to load data
+             self._autoflush()
+ 
+-        return [
+-            self._merge(
+-                object_state(instance),
+-                attributes.instance_dict(instance),
+-                load=load,
+-                options=options,
+-                _recursive={},
+-                _resolve_conflict_map={},
+-            )
+-            for instance in instances
+-        ]
++        with self.no_autoflush:
++            return [
++                self._merge(
++                    object_state(instance),
++                    attributes.instance_dict(instance),
++                    load=load,
++                    options=options,
++                    _recursive={},
++                    _resolve_conflict_map={},
++                )
++                for instance in instances
++            ]
+ 
+     def _merge(
+         self,

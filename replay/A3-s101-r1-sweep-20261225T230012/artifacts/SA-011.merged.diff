@@ -1,0 +1,22 @@
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..43f3edf 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2101,6 +2101,17 @@ class MSSQLCompiler(compiler.SQLCompiler):
+     def visit_true(self, expr, **kw):
+         return "1"
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        # SQL Server's NUMERIC type defaults to scale zero, so the generic
++        # CAST(... AS NUMERIC) rendering of the divisor would truncate any
++        # fractional part.  Promote the divisor to a decimal implicitly
++        # instead, as the SQLite dialect does.
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def visit_false(self, expr, **kw):
+         return "0"
+ 

@@ -1,0 +1,37 @@
+diff --git a/doc/build/changelog/unreleased_21/sa033.rst b/doc/build/changelog/unreleased_21/sa033.rst
+new file mode 100644
+index 0000000..be29a85
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/sa033.rst
+@@ -0,0 +1,13 @@
++.. change::
++    :tags: bug, mysql
++    :tickets: SA-033
++
++    The pymysql, aiomysql and asyncmy dialects now consider the
++    ``InternalError`` message "Packet sequence number wrong - got X expected
++    Y" to be a disconnect condition.  This error is emitted by a server or a
++    proxy such as MySQL Router when an error is sent to an idle pooled
++    connection, and previously would be raised to the application rather
++    than causing the connection to be replaced when
++    :paramref:`_sa.create_engine.pool_pre_ping` was in use.  The mysqldb
++    dialect is unaffected and continues to not treat this message as a
++    disconnect.
+diff --git a/lib/sqlalchemy/dialects/mysql/pymysql.py b/lib/sqlalchemy/dialects/mysql/pymysql.py
+index 6e41352..8a743d0 100644
+--- a/lib/sqlalchemy/dialects/mysql/pymysql.py
++++ b/lib/sqlalchemy/dialects/mysql/pymysql.py
+@@ -174,7 +174,12 @@ class MySQLDialect_pymysql(MySQLDialect_mysqldb):
+         elif isinstance(e, self.loaded_dbapi.Error):
+             str_e = str(e).lower()
+             return (
+-                "already closed" in str_e or "connection was killed" in str_e
++                "already closed" in str_e
++                or "connection was killed" in str_e
++                or (
++                    isinstance(e, self.loaded_dbapi.InternalError)
++                    and "packet sequence number wrong" in str_e
++                )
+             )
+         else:
+             return False

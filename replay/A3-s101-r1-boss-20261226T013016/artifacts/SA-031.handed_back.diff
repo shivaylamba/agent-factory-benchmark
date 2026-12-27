@@ -1,0 +1,52 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index fc60726..4ea4763 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6130,11 +6130,24 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        all_setup_joins = list(
++            itertools.chain(
++                self._setup_joins,
++                *[
++                    memoized._setup_joins
++                    for memoized in self._memoized_select_entities
++                ],
++            )
++        )
++
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                _from_objects(*[elem[0] for elem in all_setup_joins]),
++                _from_objects(
++                    *[elem[2] for elem in all_setup_joins if elem[2] is not None]
++                ),
+             )
+         )
+ 
+@@ -6148,10 +6161,21 @@ class Select(
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
++
++        # a Join that is the target of a join() / join_from() call is
++        # already rendered as part of _setup_joins; don't also add it to
++        # _from_obj or it will render twice.
++        setup_join_targets = {
++            new_froms[elem[0]]
++            for elem in all_setup_joins
++            if elem[0] is not None and elem[0] in new_froms
++        }
++
+         add_froms = (
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(setup_join_targets)
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

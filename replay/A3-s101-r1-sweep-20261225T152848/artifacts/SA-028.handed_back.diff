@@ -1,0 +1,48 @@
+diff --git a/lib/sqlalchemy/orm/loading.py b/lib/sqlalchemy/orm/loading.py
+index ef25362..5951244 100644
+--- a/lib/sqlalchemy/orm/loading.py
++++ b/lib/sqlalchemy/orm/loading.py
+@@ -1305,8 +1305,29 @@ def _load_subclass_via_in(
+         else:
+             enable_opt_lcl = enable_opt
+             disable_opt_lcl = disable_opt
++
++        # the options that are nested underneath a selectin_polymorphic()
++        # option need to be adapted from the cached statement to the
++        # statement that was actually passed, so that any criteria they
++        # carry use the current bound parameters and so that their paths
++        # line up with the entities of the current statement.  this mirrors
++        # the adaptation performed by _SelectInLoader._load_for_path().
++        if orig_query is context.user_passed_query:
++            new_options = orig_query._with_options
++        else:
++            cached_options = orig_query._with_options
++            uncached_options = context.user_passed_query._with_options
++            new_options = [
++                orig_opt._adapt_cached_option_to_uncached_option(
++                    context, uncached_opt
++                )
++                for orig_opt, uncached_opt in zip(
++                    cached_options, uncached_options
++                )
++            ]
++
+         options = (
+-            (enable_opt_lcl,) + orig_query._with_options + (disable_opt_lcl,)
++            (enable_opt_lcl,) + tuple(new_options) + (disable_opt_lcl,)
+         )
+ 
+         q2 = q.options(*options)
+diff --git a/lib/sqlalchemy/orm/strategy_options.py b/lib/sqlalchemy/orm/strategy_options.py
+index 60354e6..b4ddcd4 100644
+--- a/lib/sqlalchemy/orm/strategy_options.py
++++ b/lib/sqlalchemy/orm/strategy_options.py
+@@ -2039,7 +2039,7 @@ class _AttributeStrategyLoad(_LoadElement):
+         ), "this should only be called if _extra_criteria is present"
+ 
+         orig_query = context.compile_state.select_statement
+-        current_query = context.query
++        current_query = context.user_passed_query
+ 
+         # NOTE: while it seems like we should not do the "apply" operation
+         # here if orig_query is current_query, skipping it in the "optimized"

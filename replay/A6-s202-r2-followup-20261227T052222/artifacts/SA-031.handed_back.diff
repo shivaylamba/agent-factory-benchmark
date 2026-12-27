@@ -1,0 +1,41 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 00a73ba..0cb7b1e 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6132,6 +6132,13 @@ class Select(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+                 _from_objects(*[elem[0] for elem in self._setup_joins]),
++                _from_objects(
++                    *[
++                        elem[2]
++                        for elem in self._setup_joins
++                        if elem[2] is not None
++                    ]
++                ),
+             )
+         )
+ 
+@@ -6145,10 +6152,22 @@ class Select(
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
++
++        # elements that are targets or explicit left sides of setup joins
++        # will be rendered as part of the join itself; don't also add them
++        # to the FROM list separately.
++        setup_join_elements = set()
++        for target, onclause, from_, flags in self._setup_joins:
++            if target in new_froms:
++                setup_join_elements.add(new_froms[target])
++            if from_ is not None and from_ in new_froms:
++                setup_join_elements.add(new_froms[from_])
++
+         add_froms = (
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(setup_join_elements)
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

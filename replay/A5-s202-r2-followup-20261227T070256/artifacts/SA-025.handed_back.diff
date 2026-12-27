@@ -1,0 +1,43 @@
+diff --git a/lib/sqlalchemy/orm/strategy_options.py b/lib/sqlalchemy/orm/strategy_options.py
+index 60354e6..6b11609 100644
+--- a/lib/sqlalchemy/orm/strategy_options.py
++++ b/lib/sqlalchemy/orm/strategy_options.py
+@@ -2087,7 +2087,7 @@ class _AttributeStrategyLoad(_LoadElement):
+             existing_aliased_insp = context[key]
+             this_aliased_insp = pwpi
+             new_aliased_insp = existing_aliased_insp._merge_with(
+-                this_aliased_insp
++                this_aliased_insp, start_path
+             )
+             context[key] = new_aliased_insp
+         else:
+diff --git a/lib/sqlalchemy/orm/util.py b/lib/sqlalchemy/orm/util.py
+index 8dfd689..73c7272 100644
+--- a/lib/sqlalchemy/orm/util.py
++++ b/lib/sqlalchemy/orm/util.py
+@@ -1166,13 +1166,23 @@ class AliasedInsp(
+             state["nest_adapters"],
+         )
+ 
+-    def _merge_with(self, other: AliasedInsp[_O]) -> AliasedInsp[_O]:
++    def _merge_with(
++        self, other: AliasedInsp[_O], path: PathRegistry
++    ) -> AliasedInsp[_O]:
+         # assert self._is_with_polymorphic
+         # assert other._is_with_polymorphic
+ 
+         primary_mapper = other.mapper
+ 
+-        assert self.mapper is primary_mapper
++        if self.mapper is not primary_mapper:
++            raise sa_exc.InvalidRequestError(
++                "Can't combine of_type() targets "
++                f"{self} and {other} along the relationship "
++                f"{path.path_string()} in the same query. To load multiple "
++                "subclasses along a single relationship, use a single "
++                "with_polymorphic() object that includes all of the target "
++                "classes."
++            )
+ 
+         our_classes = util.to_set(
+             mp.class_ for mp in self.with_polymorphic_mappers

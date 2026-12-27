@@ -1,0 +1,28 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 3e8d9e4..6d48dd7 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -1923,6 +1923,7 @@ from .types import REGCLASS as REGCLASS
+ from .types import REGCONFIG as REGCONFIG  # noqa: F401
+ from .types import TIME as TIME
+ from .types import TIMESTAMP as TIMESTAMP
++from .types import TSQUERY as TSQUERY
+ from .types import TSVECTOR as TSVECTOR
+ from ... import exc
+ from ... import schema
+@@ -2119,6 +2120,7 @@ ischema_names = {
+     "money": MONEY,
+     "oid": OID,
+     "regclass": REGCLASS,
++    "regconfig": REGCONFIG,
+     "double precision": DOUBLE_PRECISION,
+     "timestamp": TIMESTAMP,
+     "timestamp with time zone": TIMESTAMP,
+@@ -2130,6 +2132,7 @@ ischema_names = {
+     "bytea": BYTEA,
+     "boolean": BOOLEAN,
+     "interval": INTERVAL,
++    "tsquery": TSQUERY,
+     "tsvector": TSVECTOR,
+ }
+ 

@@ -1,0 +1,53 @@
+diff --git a/lib/sqlalchemy/orm/relationships.py b/lib/sqlalchemy/orm/relationships.py
+index d0f1a13..9eb2bae 100644
+--- a/lib/sqlalchemy/orm/relationships.py
++++ b/lib/sqlalchemy/orm/relationships.py
+@@ -1921,16 +1921,40 @@ class RelationshipProperty(
+                 list if is_write_only or is_dynamic else self.collection_class
+             )
+ 
+-            if (
++            default_factory = (
+                 self._attribute_options.dataclasses_default_factory
+-                is not expected_default_factory
+-            ):
+-                raise sa_exc.ArgumentError(
+-                    "For relationship "
+-                    f"{self._format_as_string(cls, key)} using "
+-                    "dataclass options, default_factory must be exactly "
+-                    f"{expected_default_factory}"
++            )
++
++            if default_factory is not expected_default_factory:
++                # for a custom collection class, the plain builtin type
++                # that the collection class is based on is also accepted,
++                # as well as subclasses of that builtin.  # SA-021
++                plain_type = util.duck_type_collection(
++                    expected_default_factory
+                 )
++                if plain_type not in (list, set, dict):
++                    plain_type = None
++
++                if plain_type is None or plain_type is expected_default_factory:
++                    raise sa_exc.ArgumentError(
++                        "For relationship "
++                        f"{self._format_as_string(cls, key)} using "
++                        "dataclass options, default_factory must be exactly "
++                        f"{expected_default_factory}"
++                    )
++                elif not (
++                    default_factory is plain_type
++                    or (
++                        isinstance(default_factory, type)
++                        and issubclass(default_factory, plain_type)
++                    )
++                ):
++                    raise sa_exc.ArgumentError(
++                        "For relationship "
++                        f"{self._format_as_string(cls, key)} using "
++                        "dataclass options, default_factory must be exactly "
++                        f"{expected_default_factory} or {plain_type}"
++                    )
+ 
+     @util.preload_module("sqlalchemy.orm.mapper")
+     def _setup_entity(self, __argument: Any = None, /) -> None:

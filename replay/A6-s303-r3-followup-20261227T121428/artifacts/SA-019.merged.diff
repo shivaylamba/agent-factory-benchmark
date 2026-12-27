@@ -1,0 +1,36 @@
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 34cb6e0..2bea6d2 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -248,7 +248,18 @@ def _organize_states_for_save(base_mapper, states, uowtransaction):
+             instance = uowtransaction.session.identity_map[instance_key]
+             existing = attributes.instance_state(instance)
+ 
+-            if not uowtransaction.was_already_deleted(existing):
++            if existing.expired and not uowtransaction.is_deleted(existing):
++                # don't load expired objects that are being replaced.  if the
++                # object was inserted in this session, warn about the conflict;
++                # otherwise it may have been deleted externally and is simply
++                # replaced in the identity map.
++                if existing.insert_order is not None:
++                    util.warn(
++                        "New instance %s with identity key %s conflicts "
++                        "with persistent instance %s"
++                        % (state_str(state), instance_key, state_str(existing))
++                    )
++            elif not uowtransaction.was_already_deleted(existing):
+                 if not uowtransaction.is_deleted(existing):
+                     util.warn(
+                         "New instance %s with identity key %s conflicts "
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index a62c74a..b7c798d 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -3500,6 +3500,7 @@ class Session(_SessionClassMethods, EventTarget):
+                 old = self.identity_map.replace(state)
+                 if (
+                     old is not None
++                    and not old.expired
+                     and mapper._identity_key_from_state(old) == instance_key
+                     and old.obj() is not None
+                 ):

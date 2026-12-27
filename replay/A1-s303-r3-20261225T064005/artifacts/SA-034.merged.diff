@@ -1,0 +1,19 @@
+diff --git a/lib/sqlalchemy/dialects/oracle/base.py b/lib/sqlalchemy/dialects/oracle/base.py
+index 4013d34..b1e7fa1 100644
+--- a/lib/sqlalchemy/dialects/oracle/base.py
++++ b/lib/sqlalchemy/dialects/oracle/base.py
+@@ -1835,11 +1835,11 @@ class OracleCompiler(compiler.SQLCompiler):
+         raise exc.CompileError("Cannot compile bitwise_not in oracle")
+ 
+     def _render_json_extract_from_binary(self, binary, operator, **kw):
+-        literal_kw = kw.copy()
+-        literal_kw["literal_binds"] = True
++        literal_exec_kw = kw.copy()
++        literal_exec_kw["literal_execute"] = True
+ 
+         left = self.process(binary.left, **kw)
+-        right = self.process(binary.right, **literal_kw)
++        right = self.process(binary.right, **literal_exec_kw)
+ 
+         if binary.type._type_affinity is sqltypes.Boolean:
+             # RETURNING clause doesn't handle true/false to 1/0

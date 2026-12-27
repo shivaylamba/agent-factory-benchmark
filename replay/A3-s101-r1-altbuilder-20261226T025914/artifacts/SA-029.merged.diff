@@ -1,0 +1,89 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..34aac48 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -357,6 +357,7 @@ class _OneToManyDP(_DependencyProcessor):
+                     (child_saves, after_save),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
++                    (child_post_updates, parent_deletes),
+                     (before_delete, child_pre_updates),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..9337e20 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -469,6 +469,7 @@ def _collect_update_commands(
+         propkey_to_col = mapper._propkey_to_col[table]
+ 
+         if bulk:
++            post_update_cols = None
+             # keys here are mapped attribute keys, so
+             # look at mapper attribute keys for pk
+             params = {
+@@ -480,12 +481,23 @@ def _collect_update_commands(
+             has_all_defaults = True
+         else:
+             params = {}
++            post_update_cols = (
++                uowtransaction.post_update_state_cols.get(state)
++                if uowtransaction is not None
++                else None
++            )
+             for propkey in set(propkey_to_col).intersection(
+                 state.committed_state
+             ):
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
++                if post_update_cols is not None and col in post_update_cols:
++                    # this column is going to be set by the "post update"
++                    # statement for this state; the regular UPDATE should
++                    # not include it.
++                    continue
++
+                 if hasattr(value, "__clause_element__") or isinstance(
+                     value, sql.ClauseElement
+                 ):
+@@ -521,6 +533,11 @@ def _collect_update_commands(
+                 # where the version_id_col is.  This logic was lost
+                 # from 0.9 -> 1.0.0 and restored in 1.0.6.
+                 for prop in mapper._columntoproperty.values():
++                    if (
++                        post_update_cols is not None
++                        and propkey_to_col.get(prop.key) in post_update_cols
++                    ):
++                        continue
+                     history = state.manager[prop.key].impl.get_history(
+                         state, state_dict, attributes.PASSIVE_NO_INITIALIZE
+                     )
+diff --git a/lib/sqlalchemy/orm/unitofwork.py b/lib/sqlalchemy/orm/unitofwork.py
+index bf63aff..190ccb0 100644
+--- a/lib/sqlalchemy/orm/unitofwork.py
++++ b/lib/sqlalchemy/orm/unitofwork.py
+@@ -207,6 +207,12 @@ class UOWTransaction:
+         # columns which should be included in the update.
+         self.post_update_states = util.defaultdict(lambda: (set(), set()))
+ 
++        # tracks the columns that the "post update" will be setting for
++        # each individual InstanceState, so that the regular UPDATE
++        # emitted for that state can omit them, as they will be written
++        # by the post update statement instead.
++        self.post_update_state_cols: Dict[InstanceState[Any], Set[Any]] = {}
++
+     @property
+     def has_work(self):
+         return bool(self.states)
+@@ -343,6 +349,11 @@ class UOWTransaction:
+         states, cols = self.post_update_states[mapper]
+         states.add(state)
+         cols.update(post_update_cols)
++        state_cols = self.post_update_state_cols.get(state)
++        if state_cols is None:
++            self.post_update_state_cols[state] = set(post_update_cols)
++        else:
++            state_cols.update(post_update_cols)
+ 
+     def _per_mapper_flush_actions(self, mapper):
+         saves = _SaveUpdateAll(self, mapper.base_mapper)

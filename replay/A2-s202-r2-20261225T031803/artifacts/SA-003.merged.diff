@@ -1,0 +1,32 @@
+diff --git a/lib/sqlalchemy/orm/strategies.py b/lib/sqlalchemy/orm/strategies.py
+index 403f81e..9ef018c 100644
+--- a/lib/sqlalchemy/orm/strategies.py
++++ b/lib/sqlalchemy/orm/strategies.py
+@@ -587,6 +587,7 @@ class _LoadDeferredColumns:
+         self.key = key
+         self.raiseload = raiseload
+ 
++
+     def __call__(self, state, passive=attributes.PASSIVE_OFF):
+         key = self.key
+ 
+@@ -1291,9 +1292,18 @@ class _LoadLazyAttribute:
+             "key": self.key,
+             "strategy_key": self.strategy_key,
+             "loadopt": self.loadopt,
+-            "extra_criteria": (),
++            "extra_criteria": None,
+         }
+ 
++    def __setstate__(self, state):
++        self.__dict__.update(state)
++        if isinstance(self.extra_criteria, tuple) and not self.extra_criteria:
++            # a loader option that never had extra criteria, or whose
++            # criteria were dropped on serialization, must remain in the
++            # "no extra criteria" state so that serializing it again does
++            # not emit the warning a second time.
++            self.extra_criteria = None
++
+     def __call__(self, state, passive=attributes.PASSIVE_OFF):
+         key = self.key
+         instance_mapper = state.manager.mapper

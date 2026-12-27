@@ -1,0 +1,62 @@
+diff --git a/lib/sqlalchemy/sql/type_api.py b/lib/sqlalchemy/sql/type_api.py
+index bf9701f..db52f7f 100644
+--- a/lib/sqlalchemy/sql/type_api.py
++++ b/lib/sqlalchemy/sql/type_api.py
+@@ -37,6 +37,8 @@ from .cache_key import NO_CACHE
+ from .operators import _OPERATOR_CLASSES
+ from .operators import ColumnOperators
+ from .operators import custom_op
++from .operators import is_ as _is_
++from .operators import is_not as _is_not
+ from .operators import OperatorClass
+ from .visitors import Visitable
+ from .. import exc
+@@ -194,8 +196,12 @@ class TypeEngine(Visitable, Generic[_T]):
+         def __reduce__(self) -> Any:
+             return self.__class__, (self.expr,)
+ 
+-        @util.preload_module("sqlalchemy.sql.default_comparator")
+-        def _resolve_operator_lookup(self, op: OperatorType) -> Tuple[
++        @util.preload_module(
++            "sqlalchemy.sql.default_comparator", "sqlalchemy.sql.elements"
++        )
++        def _resolve_operator_lookup(
++            self, op: OperatorType, *other: Any
++        ) -> Tuple[
+             Callable[..., "ColumnElement[Any]"],
+             util.immutabledict[
+                 str, Union["OperatorType", Callable[..., "ColumnElement[Any]"]]
+@@ -215,6 +221,15 @@ class TypeEngine(Visitable, Generic[_T]):
+                 except KeyError:
+                     operator_class = OperatorClass.UNSPECIFIED
+ 
++            if op in (_is_, _is_not) and other:
++                obj = other[0]
++                if obj is None or isinstance(
++                    obj, util.preloaded.sql_elements.Null
++                ):
++                    # IS NULL / IS NOT NULL are valid for all SQL datatypes,
++                    # so don't warn about operator classes for these.
++                    return op_fn, addtl_kw
++
+             if not operator_class & self.type.operator_classes:
+ 
+                 if self.type.operator_classes is OperatorClass.UNSPECIFIED:
+@@ -261,7 +276,7 @@ class TypeEngine(Visitable, Generic[_T]):
+         def operate(
+             self, op: OperatorType, *other: Any, **kwargs: Any
+         ) -> ColumnElement[Any]:
+-            op_fn, addtl_kw = self._resolve_operator_lookup(op)
++            op_fn, addtl_kw = self._resolve_operator_lookup(op, *other)
+             if kwargs:
+                 addtl_kw = addtl_kw.union(kwargs)
+             return op_fn(self.expr, op, *other, **addtl_kw)
+@@ -269,7 +284,7 @@ class TypeEngine(Visitable, Generic[_T]):
+         def reverse_operate(
+             self, op: OperatorType, other: Any, **kwargs: Any
+         ) -> ColumnElement[_CT]:
+-            op_fn, addtl_kw = self._resolve_operator_lookup(op)
++            op_fn, addtl_kw = self._resolve_operator_lookup(op, other)
+ 
+             if kwargs:
+                 addtl_kw = addtl_kw.union(kwargs)

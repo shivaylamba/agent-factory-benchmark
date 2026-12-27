@@ -1,0 +1,22 @@
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index a62c74a..3098a2b 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -3497,11 +3497,16 @@ class Session(_SessionClassMethods, EventTarget):
+                 # there can be an existing state in the identity map
+                 # that is replaced when the primary keys of two instances
+                 # are swapped; see test/orm/test_naturalpks.py -> test_reverse
++                # an expired state is silently discarded in favor of the
++                # newly flushed state; it must not be loaded here as that
++                # would emit a SELECT and could fail if the object has been
++                # garbage collected.
+                 old = self.identity_map.replace(state)
+                 if (
+                     old is not None
+-                    and mapper._identity_key_from_state(old) == instance_key
++                    and not old.expired
+                     and old.obj() is not None
++                    and mapper._identity_key_from_state(old) == instance_key
+                 ):
+                     util.warn(
+                         "Identity map already had an identity for %s, "

@@ -1,0 +1,17 @@
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index ea36370..c9a1ea9 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -3500,8 +3500,11 @@ class Session(_SessionClassMethods, EventTarget):
+                 old = self.identity_map.replace(state)
+                 if (
+                     old is not None
+-                    and mapper._identity_key_from_state(old) == instance_key
++                    # an expired state is silently replaced; it must not be
++                    # loaded or otherwise touched during flush
++                    and not old.expired
+                     and old.obj() is not None
++                    and mapper._identity_key_from_state(old) == instance_key
+                 ):
+                     util.warn(
+                         "Identity map already had an identity for %s, "

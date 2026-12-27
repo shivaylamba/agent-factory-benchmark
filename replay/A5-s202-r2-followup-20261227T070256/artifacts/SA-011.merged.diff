@@ -1,0 +1,23 @@
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..69d7208 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2087,6 +2087,18 @@ class MSSQLCompiler(compiler.SQLCompiler):
+     def visit_pow_func(self, fn, **kw):
+         return f"POWER{self.function_argspec(fn)}"
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        # SQL Server's "/" operator truncates the fractional part of the
++        # divisor when it's not a numeric type.  Promote the divisor
++        # implicitly by adding a float literal, as the SQLite dialect does,
++        # rather than using CAST(... AS NUMERIC), which has a scale of zero
++        # and therefore also truncates.
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def visit_concat_op_expression_clauselist(
+         self, clauselist, operator, **kw
+     ):

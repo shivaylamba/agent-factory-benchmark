@@ -1,0 +1,19 @@
+diff --git a/lib/sqlalchemy/orm/strategies.py b/lib/sqlalchemy/orm/strategies.py
+index 403f81e..872dd98 100644
+--- a/lib/sqlalchemy/orm/strategies.py
++++ b/lib/sqlalchemy/orm/strategies.py
+@@ -1294,6 +1294,14 @@ class _LoadLazyAttribute:
+             "extra_criteria": (),
+         }
+ 
++    def __setstate__(self, state):
++        self.__dict__.update(state)
++        # the criteria are dropped on serialization; restore the "no
++        # criteria" state so that re-serializing this object does not
++        # emit the warning a second time
++        if state.get("extra_criteria") == ():
++            self.extra_criteria = None
++
+     def __call__(self, state, passive=attributes.PASSIVE_OFF):
+         key = self.key
+         instance_mapper = state.manager.mapper

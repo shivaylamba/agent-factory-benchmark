@@ -1,0 +1,35 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index 1e934a3..e1a9915 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2135,8 +2135,11 @@ class MySQLDDLCompiler(
+             "SUBPARTITION_BY",
+         ]
+ 
+-        nonpart_options = set(opts).difference(partition_options)
+-        part_options = set(opts).intersection(partition_options)
++        # preserve the order in which the mysql_* arguments were passed to
++        # the Table, rather than iterating a set whose order varies between
++        # Python processes due to hash randomization
++        nonpart_options = [opt for opt in opts if opt not in partition_options]
++        part_options = [opt for opt in opts if opt in partition_options]
+ 
+         for opt in topological.sort(
+             [
+diff --git a/lib/sqlalchemy/sql/base.py b/lib/sqlalchemy/sql/base.py
+index 0fd032c..19247e9 100644
+--- a/lib/sqlalchemy/sql/base.py
++++ b/lib/sqlalchemy/sql/base.py
+@@ -453,7 +453,11 @@ class _DialectArgDict(MutableMapping[str, Any]):
+         return len(set(self._non_defaults).union(self._defaults))
+ 
+     def __iter__(self) -> Iterator[str]:
+-        return iter(set(self._non_defaults).union(self._defaults))
++        # iterate in a deterministic order; user-specified arguments first,
++        # in the order they were passed, followed by any remaining defaults
++        return iter(
++            dict.fromkeys(list(self._non_defaults) + list(self._defaults))
++        )
+ 
+     def __getitem__(self, key: str) -> Any:
+         if key in self._non_defaults:

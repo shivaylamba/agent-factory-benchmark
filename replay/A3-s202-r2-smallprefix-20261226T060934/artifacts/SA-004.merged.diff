@@ -1,0 +1,42 @@
+diff --git a/doc/build/changelog/unreleased_21/13508.rst b/doc/build/changelog/unreleased_21/13508.rst
+new file mode 100644
+index 0000000..cdfe249
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13508.rst
+@@ -0,0 +1,11 @@
++.. change::
++    :tags: bug, sql
++    :tickets: 13508
++
++    Fixed issue where calling :meth:`_expression.CTE.alias` on a
++    :class:`_expression.CTE` that was itself the result of
++    :meth:`_expression.CTE.alias` would render the intermediate alias name in
++    the FROM clause, rather than the name of the original CTE present in the
++    WITH clause.  Chained aliases now all refer to the original CTE, and the
++    WITH entry is rendered only once when multiple aliases of the same CTE are
++    used in a statement.
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..ce63c28 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -2286,12 +2286,19 @@ class CTE(
+             :func:`_expression.alias`
+ 
+         """
++        # if this CTE is itself an alias of another CTE, refer to the
++        # original CTE in the FROM clause rather than the intermediate
++        # alias, which is not present in the WITH clause.
++        cte_alias = self
++        while cte_alias._cte_alias is not None:
++            cte_alias = cte_alias._cte_alias
++
+         return CTE._construct(
+             self.element,
+             name=name,
+             recursive=self.recursive,
+             nesting=self.nesting,
+-            _cte_alias=self,
++            _cte_alias=cte_alias,
+             _prefixes=self._prefixes,
+             _suffixes=self._suffixes,
+         )

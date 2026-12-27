@@ -1,0 +1,20 @@
+diff --git a/lib/sqlalchemy/orm/context.py b/lib/sqlalchemy/orm/context.py
+index ab6b7b3..5c3f372 100644
+--- a/lib/sqlalchemy/orm/context.py
++++ b/lib/sqlalchemy/orm/context.py
+@@ -1025,6 +1025,15 @@ class FromStatement(GroupedElement, Generative, TypedReturnsRows[Unpack[_Ts]]):
+ 
+         """
+ 
++        # the FromStatement itself may carry params() values which need to
++        # be applied to the inner statement's bind parameters.  when the
++        # compiled cache is in use these are already present in the cache
++        # key's param dictionary; when it isn't, collect them here before
++        # the inner statement is processed so that outer values take
++        # precedence over any params() set on the inner statement.
++        if compiler._collect_params:
++            compiler._add_to_params(self)
++
+         compile_state = self._compile_state_factory(self, compiler, **kw)
+ 
+         toplevel = not compiler.stack

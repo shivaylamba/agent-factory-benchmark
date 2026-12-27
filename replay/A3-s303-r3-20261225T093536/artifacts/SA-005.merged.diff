@@ -1,0 +1,55 @@
+diff --git a/doc/build/changelog/unreleased_21/13514.rst b/doc/build/changelog/unreleased_21/13514.rst
+new file mode 100644
+index 0000000..4679cb0
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13514.rst
+@@ -0,0 +1,11 @@
++.. change::
++    :tags: bug, orm
++    :tickets: 13514
++
++    Fixed issue where :func:`_orm.aliased` with the ``flat=True`` parameter
++    against an entity mapped to a join of anonymous aliases would build the
++    names of the join elements from the internal placeholder tokens of those
++    anonymous aliases, producing SQL that could not be executed.  Join
++    elements that are themselves anonymous now receive fresh anonymous
++    aliases, while elements that have explicit names continue to be named as
++    they were previously.
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..5aced9a 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -1662,18 +1662,29 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+         if flat:
+             if isinstance(self.left, (FromGrouping, Join)):
+                 left_name = name  # will recurse
+-            else:
+-                if name and isinstance(self.left, NamedFromClause):
++            elif isinstance(self.left, NamedFromClause):
++                if isinstance(self.left.name, _anonymous_label):
++                    # an anonymous alias has no name of its own; give it a
++                    # fresh anonymous alias rather than deriving a name from
++                    # its internal placeholder token
++                    left_name = None
++                elif name:
+                     left_name = f"{name}_{self.left.name}"
+                 else:
+                     left_name = name
++            else:
++                left_name = name
+             if isinstance(self.right, (FromGrouping, Join)):
+                 right_name = name  # will recurse
+-            else:
+-                if name and isinstance(self.right, NamedFromClause):
++            elif isinstance(self.right, NamedFromClause):
++                if isinstance(self.right.name, _anonymous_label):
++                    right_name = None
++                elif name:
+                     right_name = f"{name}_{self.right.name}"
+                 else:
+                     right_name = name
++            else:
++                right_name = name
+             left_a, right_a = (
+                 self.left._anonymous_fromclause(name=left_name, flat=flat),
+                 self.right._anonymous_fromclause(name=right_name, flat=flat),

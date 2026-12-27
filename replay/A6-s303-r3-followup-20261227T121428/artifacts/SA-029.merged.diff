@@ -1,0 +1,79 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..fa56488 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -357,6 +357,7 @@ class _OneToManyDP(_DependencyProcessor):
+                     (child_saves, after_save),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
++                    (child_post_updates, parent_deletes),
+                     (before_delete, child_pre_updates),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+@@ -560,6 +561,11 @@ class _OneToManyDP(_DependencyProcessor):
+                             )
+                             if self.post_update and child:
+                                 self._post_update(child, uowcommit, [state])
++                                uowcommit.post_update_delete_cols[
++                                    child
++                                ].update(
++                                    r for l, r in self.prop.synchronize_pairs
++                                )
+ 
+                     if self.post_update or not self.cascade.delete:
+                         for child in set(history.unchanged).difference(
+@@ -573,6 +579,12 @@ class _OneToManyDP(_DependencyProcessor):
+                                     self._post_update(
+                                         child, uowcommit, [state]
+                                     )
++                                    uowcommit.post_update_delete_cols[
++                                        child
++                                    ].update(
++                                        r
++                                        for l, r in self.prop.synchronize_pairs
++                                    )
+ 
+                     # technically, we can even remove each child from the
+                     # collection here too.  but this would be a somewhat
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..34cb6e0 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -480,12 +480,20 @@ def _collect_update_commands(
+             has_all_defaults = True
+         else:
+             params = {}
++            post_update_delete_cols = (
++                uowtransaction.post_update_delete_cols.get(state, ())
++                if uowtransaction is not None
++                else ()
++            )
+             for propkey in set(propkey_to_col).intersection(
+                 state.committed_state
+             ):
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
++                if col in post_update_delete_cols:
++                    continue
++
+                 if hasattr(value, "__clause_element__") or isinstance(
+                     value, sql.ClauseElement
+                 ):
+diff --git a/lib/sqlalchemy/orm/unitofwork.py b/lib/sqlalchemy/orm/unitofwork.py
+index bf63aff..97e0af4 100644
+--- a/lib/sqlalchemy/orm/unitofwork.py
++++ b/lib/sqlalchemy/orm/unitofwork.py
+@@ -207,6 +207,12 @@ class UOWTransaction:
+         # columns which should be included in the update.
+         self.post_update_states = util.defaultdict(lambda: (set(), set()))
+ 
++        # tracks columns which should be omitted from regular UPDATE
++        # statements because they will be handled by a post-update
++        # that is emitted as a result of a parent DELETE.  Keys are
++        # InstanceStates, values are sets of columns.
++        self.post_update_delete_cols = util.defaultdict(set)
++
+     @property
+     def has_work(self):
+         return bool(self.states)

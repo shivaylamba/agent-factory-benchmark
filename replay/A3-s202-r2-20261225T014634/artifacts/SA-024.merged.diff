@@ -1,0 +1,353 @@
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 11b2e32..a07d430 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -40,6 +40,7 @@ from .. import exc
+ from .. import inspection
+ from .. import log
+ from .. import util
++from ..event import registry as _event_registry
+ from ..sql import compiler
+ from ..sql import util as sql_util
+ from ..util.typing import Never
+@@ -163,6 +164,10 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         self._allow_autobegin = _allow_autobegin
+         self._echo = self.engine._should_log_info()
+ 
++        self._events_disabled = _has_events is False
++        self._class_level_events_generation = 0
++        self._class_level_has_events = False
++
+         if _has_events is None:
+             # if _has_events is sent explicitly as False,
+             # then don't join the dispatch of the engine; we don't
+@@ -174,9 +179,45 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         self._execution_options = engine._execution_options
+ 
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.engine_connect(self)
+ 
++    @property
++    def _has_class_level_events(self) -> bool:
++        """Return True if class-level listeners are present for this
++        connection's class.
++
++        The result is cached and recalculated only when the event system
++        reports that a class-level listener collection has changed, so
++        that listeners registered after the connection was created are
++        still honored without inspecting the listener collections on
++        every access.
++
++        """
++        generation = _event_registry._class_level_listener_generation
++        if generation != self._class_level_events_generation:
++            self._class_level_events_generation = generation
++            if generation == 0:
++                self._class_level_has_events = False
++            else:
++                self._class_level_has_events = (
++                    self.__class__.dispatch._has_class_level_listeners(
++                        self.__class__
++                    )
++                )
++        return self._class_level_has_events
++
++    @property
++    def _should_dispatch_events(self) -> bool:
++        """Return True if events should be dispatched for this connection."""
++        if self._events_disabled:
++            return False
++        return (
++            self._has_events
++            or self.engine._has_events
++            or self._has_class_level_events
++        )
++
+     # this can be assigned differently via
+     # characteristics.LoggingTokenCharacteristic
+     _message_formatter: Any = None
+@@ -527,7 +568,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+          .. versionadded:: 2.1
+ 
+         """  # noqa
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.set_connection_execution_options(self, opt)
+         self._execution_options = self._execution_options.union(opt)
+         self.dialect.set_connection_execution_options(self, opt)
+@@ -1113,7 +1154,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         self.__in_begin = True
+ 
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.begin(self)
+ 
+         try:
+@@ -1124,7 +1165,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self.__in_begin = False
+ 
+     def _rollback_impl(self) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.rollback(self)
+ 
+         if self._still_open_and_dbapi_connection_is_valid:
+@@ -1148,7 +1189,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+                 self._handle_dbapi_exception(e, None, None, None, None)
+ 
+     def _commit_impl(self) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.commit(self)
+ 
+         if self._echo:
+@@ -1165,7 +1206,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self._handle_dbapi_exception(e, None, None, None, None)
+ 
+     def _savepoint_impl(self, name: Optional[str] = None) -> str:
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.savepoint(self, name)
+ 
+         if name is None:
+@@ -1175,14 +1216,14 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         return name
+ 
+     def _rollback_to_savepoint_impl(self, name: str) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.rollback_savepoint(self, name, None)
+ 
+         if self._still_open_and_dbapi_connection_is_valid:
+             self.engine.dialect.do_rollback_to_savepoint(self, name)
+ 
+     def _release_savepoint_impl(self, name: str) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.release_savepoint(self, name, None)
+ 
+         self.engine.dialect.do_release_savepoint(self, name)
+@@ -1190,7 +1231,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+     def _begin_twophase_impl(self, transaction: TwoPhaseTransaction) -> None:
+         if self._echo:
+             self._log_info("BEGIN TWOPHASE (implicit)")
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.begin_twophase(self, transaction.xid)
+ 
+         self.__in_begin = True
+@@ -1202,7 +1243,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self.__in_begin = False
+ 
+     def _prepare_twophase_impl(self, xid: Any) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.prepare_twophase(self, xid)
+ 
+         assert isinstance(self._transaction, TwoPhaseTransaction)
+@@ -1212,7 +1253,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self._handle_dbapi_exception(e, None, None, None, None)
+ 
+     def _rollback_twophase_impl(self, xid: Any, is_prepared: bool) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.rollback_twophase(self, xid, is_prepared)
+ 
+         if self._still_open_and_dbapi_connection_is_valid:
+@@ -1225,7 +1266,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+                 self._handle_dbapi_exception(e, None, None, None, None)
+ 
+     def _commit_twophase_impl(self, xid: Any, is_prepared: bool) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.commit_twophase(self, xid, is_prepared)
+ 
+         assert isinstance(self._transaction, TwoPhaseTransaction)
+@@ -1495,7 +1536,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         # a list of dicts is broken out into separate "multiparams" and
+         # "params" collections, which allows the handler to distinguish
+         # between an executemany and execute style set of parameters.
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             (
+                 default,
+                 distilled_parameters,
+@@ -1523,7 +1564,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         ret = ctx._exec_default(None, default, None)
+ 
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.after_execute(
+                 self,
+                 default,
+@@ -1550,7 +1591,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         event_multiparams: Optional[_CoreMultiExecuteParams]
+         event_params: Optional[_CoreSingleExecuteParams]
+ 
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             (
+                 ddl,
+                 distilled_parameters,
+@@ -1577,7 +1618,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             exec_opts,
+             compiled,
+         )
+-        if self._has_events or self.engine._has_events:
++        if self._should_dispatch_events:
+             self.dispatch.after_execute(
+                 self,
+                 ddl,
+@@ -1642,7 +1683,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self._execution_options, execution_options
+         )
+ 
+-        has_events = self._has_events or self.engine._has_events
++        has_events = self._should_dispatch_events
+         if has_events:
+             (
+                 elem,
+@@ -1877,7 +1918,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         evt_handled: bool = False
+         try:
+-            if self._has_events or self.engine._has_events:
++            if self._should_dispatch_events:
+                 for fn in self.dispatch.before_cursor_execute:
+                     str_statement, effective_parameters = fn(
+                         self,
+@@ -1959,7 +2000,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+                         cursor, str_statement, effective_parameters, context
+                     )
+ 
+-            if self._has_events or self.engine._has_events:
++            if self._should_dispatch_events:
+                 self.dispatch.after_cursor_execute(
+                     self,
+                     cursor,
+@@ -2005,7 +2046,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         effective_parameters = parameters
+ 
+-        engine_events = self._has_events or self.engine._has_events
++        engine_events = self._should_dispatch_events
+         if self.dialect._has_events:
+             do_execute_dispatch: Iterable[Any] = (
+                 self.dialect.dispatch.do_execute
+@@ -2168,7 +2209,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         """
+         try:
+-            if self._has_events or self.engine._has_events:
++            if self._should_dispatch_events:
+                 for fn in self.dispatch.before_cursor_execute:
+                     statement, parameters = fn(
+                         self, cursor, statement, parameters, context, False
+@@ -2202,7 +2243,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             else:
+                 self.dialect.do_execute(cursor, statement, parameters, context)
+ 
+-            if self._has_events or self.engine._has_events:
++            if self._should_dispatch_events:
+                 self.dispatch.after_cursor_execute(
+                     self, cursor, statement, parameters, context, False
+                 )
+diff --git a/lib/sqlalchemy/event/attr.py b/lib/sqlalchemy/event/attr.py
+index 8616b9b..8a18066 100644
+--- a/lib/sqlalchemy/event/attr.py
++++ b/lib/sqlalchemy/event/attr.py
+@@ -201,6 +201,7 @@ class _ClsLevelDispatch(RefCollection[_ET]):
+                 else:
+                     self._clslevel[cls].appendleft(event_key._listen_fn)
+         registry._stored_in_collection(event_key, self)
++        registry._class_level_listener_changed()
+ 
+     def insert(self, event_key: _EventKey[_ET], propagate: bool) -> None:
+         self._do_insert_or_append(event_key, is_append=False)
+@@ -216,12 +217,15 @@ class _ClsLevelDispatch(RefCollection[_ET]):
+                 self._clslevel[target] = _empty_collection()
+ 
+         clslevel = self._clslevel[target]
++        before = len(clslevel)
+         cls: Type[_ET]
+         for cls in target.__mro__[1:]:
+             if cls in self._clslevel:
+                 clslevel.extend(
+                     [fn for fn in self._clslevel[cls] if fn not in clslevel]
+                 )
++        if len(clslevel) != before:
++            registry._class_level_listener_changed()
+ 
+     def remove(self, event_key: _EventKey[_ET]) -> None:
+         target = event_key.dispatch_target
+@@ -230,6 +234,7 @@ class _ClsLevelDispatch(RefCollection[_ET]):
+             if cls in self._clslevel:
+                 self._clslevel[cls].remove(event_key._listen_fn)
+         registry._removed_from_collection(event_key, self)
++        registry._class_level_listener_changed()
+ 
+     def clear(self) -> None:
+         """Clear all class level listeners"""
+@@ -239,6 +244,7 @@ class _ClsLevelDispatch(RefCollection[_ET]):
+             to_clear.update(dispatcher)
+             dispatcher.clear()
+         registry._clear(self, to_clear)
++        registry._class_level_listener_changed()
+ 
+     def for_modify(self, obj: _Dispatch[_ET]) -> _ClsLevelDispatch[_ET]:
+         """Return an event collection which can be modified.
+diff --git a/lib/sqlalchemy/event/base.py b/lib/sqlalchemy/event/base.py
+index 3db3648..79e5337 100644
+--- a/lib/sqlalchemy/event/base.py
++++ b/lib/sqlalchemy/event/base.py
+@@ -181,6 +181,19 @@ class _Dispatch(_DispatchCommon[_ET]):
+     def _for_class(self, instance_cls: Type[_ET]) -> _Dispatch[_ET]:
+         return self.__class__(self, instance_cls)
+ 
++    def _has_class_level_listeners(self, instance_cls: Type[_ET]) -> bool:
++        """Return True if any class-level listener is present for the
++        given target class.
++
++        This is used by targets which need to know, at runtime, whether
++        class-level listeners have been registered for them, including
++        listeners registered after the target instance was created.
++
++        """
++        return any(
++            ls._clslevel.get(instance_cls) for ls in self._event_descriptors
++        )
++
+     def _for_instance(self, instance: _ET) -> _Dispatch[_ET]:
+         instance_cls = instance.__class__
+         return self._for_class(instance_cls)
+diff --git a/lib/sqlalchemy/event/registry.py b/lib/sqlalchemy/event/registry.py
+index a6b07c2..e16f766 100644
+--- a/lib/sqlalchemy/event/registry.py
++++ b/lib/sqlalchemy/event/registry.py
+@@ -101,6 +101,22 @@ ref(listenercollection) -> {
+ """
+ 
+ 
++_class_level_listener_generation = 0
++"""Monotonically increasing counter, incremented whenever a class-level
++listener collection is modified.
++
++This allows objects which cache a "does this class have class-level
++listeners" flag to know when that flag needs to be recalculated, without
++having to inspect the listener collections on every access.
++
++"""
++
++
++def _class_level_listener_changed() -> None:
++    global _class_level_listener_generation
++    _class_level_listener_generation += 1
++
++
+ def _collection_gced(ref: weakref.ref[Any]) -> None:
+     # defaultdict, so can't get a KeyError
+     if not _collection_to_key or ref not in _collection_to_key:

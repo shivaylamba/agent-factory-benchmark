@@ -1,0 +1,131 @@
+diff --git a/lib/sqlalchemy/orm/_orm_constructors.py b/lib/sqlalchemy/orm/_orm_constructors.py
+index 97a1d36..1368e6e 100644
+--- a/lib/sqlalchemy/orm/_orm_constructors.py
++++ b/lib/sqlalchemy/orm/_orm_constructors.py
+@@ -640,6 +640,7 @@ def composite(
+     deferred: bool = False,
+     raiseload: bool = False,
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
++    column_template: Optional[str] = None,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+@@ -665,6 +666,7 @@ def composite(
+     deferred: bool = False,
+     raiseload: bool = False,
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
++    column_template: Optional[str] = None,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+@@ -689,6 +691,7 @@ def composite(
+     deferred: bool = False,
+     raiseload: bool = False,
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
++    column_template: Optional[str] = None,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+@@ -714,6 +717,7 @@ def composite(
+     deferred: bool = False,
+     raiseload: bool = False,
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
++    column_template: Optional[str] = None,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+@@ -837,6 +841,7 @@ def composite(
+         _class_or_attr,
+         *attrs,
+         return_none_on=return_none_on,
++        column_template=column_template,
+         attribute_options=_AttributeOptions(
+             init,
+             repr,
+diff --git a/lib/sqlalchemy/orm/descriptor_props.py b/lib/sqlalchemy/orm/descriptor_props.py
+index f25c607..0fb9fd4 100644
+--- a/lib/sqlalchemy/orm/descriptor_props.py
++++ b/lib/sqlalchemy/orm/descriptor_props.py
+@@ -17,6 +17,7 @@ from dataclasses import is_dataclass
+ import inspect
+ import itertools
+ import operator
++import re
+ import typing
+ from typing import Any
+ from typing import Callable
+@@ -95,6 +96,25 @@ if typing.TYPE_CHECKING:
+ _T = TypeVar("_T", bound=Any)
+ _PT = TypeVar("_PT", bound=Any)
+ 
++_column_template_specifier = re.compile(
++    r"%(?:\([^)]*\))?[#0\- +]*(?:\*|\d+)?(?:\.(?:\*|\d+))?"
++    r"[hlL]?[diouxXeEfFgGcrsa%]"
++)
++
++
++def _validate_column_template(column_template: str) -> None:
++    matches = _column_template_specifier.findall(column_template)
++    if (
++        len(matches) != 1
++        or matches[0] != "%s"
++        or "%" in _column_template_specifier.sub("", column_template)
++    ):
++        raise sa_exc.ArgumentError(
++            f"column_template {column_template!r} is not a valid template; "
++            "the template must contain exactly one '%s' placeholder and no "
++            "other format specifiers"
++        )
++
+ 
+ class DescriptorProperty(MapperProperty[_T]):
+     """:class:`.MapperProperty` which proxies access to a
+@@ -224,6 +244,7 @@ class CompositeProperty(
+         return_none_on: Union[
+             _NoArg, None, Callable[..., bool]
+         ] = _NoArg.NO_ARG,
++        column_template: Optional[str] = None,
+         attribute_options: Optional[_AttributeOptions] = None,
+         active_history: bool = False,
+         deferred: bool = False,
+@@ -243,6 +264,9 @@ class CompositeProperty(
+             self.attrs = attrs
+ 
+         self.return_none_on = return_none_on
++        if column_template is not None:
++            _validate_column_template(column_template)
++        self.column_template = column_template
+         self.active_history = active_history
+         self.deferred = deferred
+         self.group = group
+@@ -428,6 +452,11 @@ class CompositeProperty(
+                 decl_scan, registry, cls, originating_module, key
+             )
+         else:
++            if self.column_template is not None:
++                raise sa_exc.ArgumentError(
++                    "column_template is only supported when composite_class "
++                    "is a dataclass"
++                )
+             for attr in self.attrs:
+                 if (
+                     isinstance(attr, (MappedColumn, schema.Column))
+@@ -496,6 +525,18 @@ class CompositeProperty(
+                 attr = MappedColumn()
+                 self.attrs += (attr,)
+ 
++            if self.column_template is not None:
++                if isinstance(attr, MappedColumn):
++                    if attr.column.name is None:
++                        attr.column.name = self.column_template % param.name
++                        if attr.column.key is None:
++                            attr.column.key = attr.column.name
++                elif isinstance(attr, schema.Column):
++                    if attr.name is None:
++                        attr.name = self.column_template % param.name
++                        if attr.key is None:
++                            attr.key = attr.name
++
+             if isinstance(attr, MappedColumn):
+                 attr.declarative_scan_for_composite(
+                     decl_scan,

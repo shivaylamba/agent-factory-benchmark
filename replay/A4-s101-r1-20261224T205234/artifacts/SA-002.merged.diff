@@ -1,0 +1,28 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index 1e934a3..e10a805 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2128,15 +2128,19 @@ class MySQLDDLCompiler(
+         if table.comment is not None:
+             opts["COMMENT"] = table.comment
+ 
+-        partition_options = [
++        partition_options = (
+             "PARTITION_BY",
+             "PARTITIONS",
+             "SUBPARTITIONS",
+             "SUBPARTITION_BY",
+-        ]
++        )
+ 
+-        nonpart_options = set(opts).difference(partition_options)
+-        part_options = set(opts).intersection(partition_options)
++        # iterate the options in the order in which they were passed to the
++        # Table object, so that the rendered DDL is deterministic between
++        # processes; the topological sort below only imposes the relative
++        # ordering that is actually required.
++        nonpart_options = [opt for opt in opts if opt not in partition_options]
++        part_options = [opt for opt in opts if opt in partition_options]
+ 
+         for opt in topological.sort(
+             [

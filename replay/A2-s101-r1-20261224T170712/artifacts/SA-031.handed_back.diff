@@ -1,0 +1,46 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 1d86ca5..f2d2022 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6129,11 +6129,19 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        # elements that are targets of _setup_joins are cloned so that
++        # columns and onclauses can refer to them, however they are not
++        # added to _from_obj directly, as the join itself will be
++        # constructed from them within _setup_joins.
++        setup_join_froms = set(
++            _from_objects(*[elem[0] for elem in self._setup_joins])
++        )
++
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                self._from_obj,
+             )
+         )
+ 
+@@ -6143,12 +6151,18 @@ class Select(
+         # added to _from_obj explicitly, because otherwise they won't be
+         # part of the new state, as they don't associate themselves with
+         # their columns.
+-        new_froms = {f: clone(f, **kw) for f in all_the_froms}
++        new_froms = {
++            f: clone(f, **kw) for f in all_the_froms | setup_join_froms
++        }
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
+         add_froms = (
+-            {f for f in new_froms.values() if isinstance(f, Join)}
++            {
++                new_froms[f]
++                for f in all_the_froms
++                if isinstance(new_froms[f], Join)
++            }
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
+         )

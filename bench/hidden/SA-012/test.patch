@@ -1,0 +1,109 @@
+diff --git a/test/dialect/postgresql/test_async_pg.py b/test/dialect/postgresql/test_async_pg.py
+index 0f25097ffb0b28d1169bb50c5d4dd2f3b66db3af..631f6d6f42817adda4d62aae91b5872d1de5a2f6 100644
+--- a/test/dialect/postgresql/test_async_pg.py
++++ b/test/dialect/postgresql/test_async_pg.py
+@@ -16,6 +16,7 @@ from sqlalchemy.testing import async_test
+ from sqlalchemy.testing import eq_
+ from sqlalchemy.testing import expect_raises
+ from sqlalchemy.testing import fixtures
++from sqlalchemy.testing import is_true
+ from sqlalchemy.testing import mock
+ from sqlalchemy.util import greenlet_spawn
+ 
+@@ -356,6 +357,47 @@ class AsyncPgTest(fixtures.TestBase):
+             await conn.begin()
+             await conn.rollback()
+ 
++    @async_test
++    async def test_failed_begin_recover(self, async_testing_engine):
++        """test #13657"""
++
++        engine = async_testing_engine()
++
++        async with engine.connect() as conn:
++            raw_connection = await conn.get_raw_connection()
++            driver_connection = raw_connection.driver_connection
++
++            # start a transaction behind the adapter's back, so that
++            # asyncpg refuses to BEGIN, without closing the connection
++            await driver_connection.execute("BEGIN")
++
++            with testing.expect_raises_message(
++                exc.InterfaceError, "in a manually started transaction"
++            ):
++                await conn.execute(select(1))
++
++            # the failed BEGIN was never tracked by the adapter, so its
++            # rollback has nothing to roll back; the transaction started
++            # behind its back is left in place
++            xact_id = await driver_connection.fetchval(
++                "SELECT pg_current_xact_id()"
++            )
++            await conn.rollback()
++            is_true(driver_connection.is_in_transaction())
++            eq_(
++                await driver_connection.fetchval(
++                    "SELECT pg_current_xact_id()"
++                ),
++                xact_id,
++            )
++
++            await driver_connection.execute("ROLLBACK")
++
++            # recovers no problem
++            eq_((await conn.execute(select(1))).scalar(), 1)
++
++        eq_(engine.pool.checkedout(), 0)
++
+     @testing.combinations(
+         "setup_asyncpg_json_codec",
+         "setup_asyncpg_jsonb_codec",
+diff --git a/test/engine/test_reconnect.py b/test/engine/test_reconnect.py
+index cb04e0d3bd5b7d78eae4bb8478c5009580172e7b..d585eda4920f71e695b5e501b2c70c87dc8741b4 100644
+--- a/test/engine/test_reconnect.py
++++ b/test/engine/test_reconnect.py
+@@ -728,6 +728,44 @@ class MockReconnectTest(fixtures.TestBase):
+             select(1),
+         )
+ 
++    @testing.variation("close_style", ["close", "context_manager"])
++    def test_noreconnect_rollback_on_close(self, close_style):
++        """test #13657"""
++
++        pool = self.db.pool
++
++        conn = self.db.connect()
++        conn.execute(select(1))
++        dbapi_conn = conn.connection.dbapi_connection
++
++        self.dbapi.shutdown("rollback_no_disconnect")
++
++        with expect_raises_message(
++            tsa.exc.DBAPIError,
++            r"something broke on rollback but we didn't lose the connection",
++        ):
++            if close_style.close:
++                conn.close()
++            elif close_style.context_manager:
++                with conn:
++                    pass
++            else:
++                close_style.fail()
++
++        # the connection is not left checked out; the pool's own reset
++        # fails also, so the pool invalidates it, but not the whole pool
++        assert conn.closed
++        eq_(pool.checkedout(), 0)
++        eq_(dbapi_conn.close.mock_calls, [call()])
++        eq_(pool._invalidate_time, 0)
++
++        assert_raises_message(
++            tsa.exc.ResourceClosedError,
++            "This Connection is closed",
++            conn.execute,
++            select(1),
++        )
++
+     def test_reconnect_on_reentrant(self):
+         conn = self.db.connect()
+ 

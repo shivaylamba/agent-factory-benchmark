@@ -1,0 +1,51 @@
+diff --git a/lib/sqlalchemy/sql/operators.py b/lib/sqlalchemy/sql/operators.py
+index b5c4cbf..3f833ec 100644
+--- a/lib/sqlalchemy/sql/operators.py
++++ b/lib/sqlalchemy/sql/operators.py
+@@ -2805,6 +2805,11 @@ _OPERATOR_CLASSES: util.immutabledict[OperatorType, OperatorClass] = (
+         {
+             # BASE operators
+             null_op: OperatorClass.BASE,
++            # IS NULL / IS NOT NULL are valid for all datatypes, so these
++            # operators are part of the BASE operator class rather than
++            # COMPARISON.  see #12812
++            is_: OperatorClass.BASE,
++            is_not: OperatorClass.BASE,
+             # COMPARISON operators
+             lt: OperatorClass.COMPARISON,
+             le: OperatorClass.COMPARISON,
+@@ -2816,8 +2821,6 @@ _OPERATOR_CLASSES: util.immutabledict[OperatorType, OperatorClass] = (
+             is_not_distinct_from: OperatorClass.COMPARISON,
+             in_op: OperatorClass.COMPARISON,
+             not_in_op: OperatorClass.COMPARISON,
+-            is_: OperatorClass.COMPARISON,
+-            is_not: OperatorClass.COMPARISON,
+             between_op: OperatorClass.COMPARISON,
+             not_between_op: OperatorClass.COMPARISON,
+             desc_op: OperatorClass.COMPARISON,
+diff --git a/lib/sqlalchemy/sql/type_api.py b/lib/sqlalchemy/sql/type_api.py
+index bf9701f..83df4f9 100644
+--- a/lib/sqlalchemy/sql/type_api.py
++++ b/lib/sqlalchemy/sql/type_api.py
+@@ -37,6 +37,8 @@ from .cache_key import NO_CACHE
+ from .operators import _OPERATOR_CLASSES
+ from .operators import ColumnOperators
+ from .operators import custom_op
++from .operators import is_ as is_op
++from .operators import is_not as is_not_op
+ from .operators import OperatorClass
+ from .visitors import Visitable
+ from .. import exc
+@@ -216,6 +218,12 @@ class TypeEngine(Visitable, Generic[_T]):
+                     operator_class = OperatorClass.UNSPECIFIED
+ 
+             if not operator_class & self.type.operator_classes:
++                if op is is_op or op is is_not_op:
++                    # IS NULL / IS NOT NULL are valid for all datatypes,
++                    # including those which have not yet stated their
++                    # operator classes, so these operators are never
++                    # subject to the operator class check
++                    return op_fn, addtl_kw
+ 
+                 if self.type.operator_classes is OperatorClass.UNSPECIFIED:
+                     util.warn_deprecated(

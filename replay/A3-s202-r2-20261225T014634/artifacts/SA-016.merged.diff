@@ -1,0 +1,36 @@
+diff --git a/doc/build/changelog/unreleased_21/bugfix_orm_from_statement_params.rst b/doc/build/changelog/unreleased_21/bugfix_orm_from_statement_params.rst
+new file mode 100644
+index 0000000..6839d3b
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/bugfix_orm_from_statement_params.rst
+@@ -0,0 +1,12 @@
++.. change::
++    :tags: bug, orm
++    :tickets: SA-016
++
++    Fixed issue where values passed to :meth:`_sql.Select.params` on a
++    :meth:`_sql.Select.from_statement` construct were not applied to the
++    wrapped statement's bound parameters when the compiled cache was not in
++    use, such as when compiling the statement directly or when executing with
++    ``compiled_cache=None``.  Outer ``params()`` values now take precedence
++    over values set on the inner statement, while inner values not mentioned
++    by the outer statement continue to apply.  Behavior with the compiled
++    cache enabled is unchanged.
+diff --git a/lib/sqlalchemy/orm/context.py b/lib/sqlalchemy/orm/context.py
+index ab6b7b3..5f6fe86 100644
+--- a/lib/sqlalchemy/orm/context.py
++++ b/lib/sqlalchemy/orm/context.py
+@@ -1025,6 +1025,13 @@ class FromStatement(GroupedElement, Generative, TypedReturnsRows[Unpack[_Ts]]):
+ 
+         """
+ 
++        if compiler._collect_params:
++            # collect params from the outer statement before the inner
++            # statement is processed, so that outer params take precedence
++            # over inner ones while inner params not mentioned by the outer
++            # statement still apply
++            compiler._add_to_params(self)
++
+         compile_state = self._compile_state_factory(self, compiler, **kw)
+ 
+         toplevel = not compiler.stack

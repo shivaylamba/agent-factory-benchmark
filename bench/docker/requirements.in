@@ -1,0 +1,5 @@
+pytest>=8,<10
+pytest-xdist
+greenlet>=1
+typing-extensions>=4.6
+aiosqlite

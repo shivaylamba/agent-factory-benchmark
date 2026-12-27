@@ -1,0 +1,94 @@
+diff --git a/lib/sqlalchemy/orm/collections.py b/lib/sqlalchemy/orm/collections.py
+index aa417f8..6157ac7 100644
+--- a/lib/sqlalchemy/orm/collections.py
++++ b/lib/sqlalchemy/orm/collections.py
+@@ -823,6 +823,27 @@ def _prepare_instrumentation(
+     return impl_factory
+ 
+ 
++def _plain_collection_type(
++    collection_class: Any,
++) -> Optional[Type[Any]]:
++    """Return the plain built-in collection type that the given collection
++    class is based on, if any.
++
++    A custom collection class, such as a ``list`` subclass, may be specified
++    as ``default_factory`` using the plain built-in type it's based on, e.g.
++    ``list``; the ORM adapts the plain collection to the configured
++    collection class when it's assigned to the attribute.
++
++    """
++    if isinstance(collection_class, type):
++        for base in (list, set, dict):
++            if collection_class is not base and issubclass(
++                collection_class, base
++            ):
++                return base
++    return None
++
++
+ def _instrument_class(cls):
+     """Modify methods in a class and install instrumentation."""
+ 
+diff --git a/lib/sqlalchemy/orm/relationships.py b/lib/sqlalchemy/orm/relationships.py
+index d0f1a13..9d1332b 100644
+--- a/lib/sqlalchemy/orm/relationships.py
++++ b/lib/sqlalchemy/orm/relationships.py
+@@ -57,6 +57,7 @@ from .base import LoaderCallableStatus
+ from .base import PassiveFlag
+ from .base import state_str
+ from .base import WriteOnlyMapped
++from .collections import _plain_collection_type
+ from .interfaces import _AttributeOptions
+ from .interfaces import _DataclassDefaultsDontSet
+ from .interfaces import _IntrospectsAnnotations
+@@ -1910,10 +1911,9 @@ class RelationshipProperty(
+         if self.argument is None:
+             self.argument = cast("_RelationshipArgumentType[_T]", argument)
+ 
+-        if (
+-            self._attribute_options.dataclasses_default_factory
+-            is not _NoArg.NO_ARG
+-        ):
++        default_factory = self._attribute_options.dataclasses_default_factory
++
++        if default_factory is not _NoArg.NO_ARG:
+             # write only / dynamic relationships have no collection_class,
+             # however they accept a list of objects when assigned, so
+             # ``list`` is the expected default_factory for these
+@@ -1921,15 +1921,31 @@ class RelationshipProperty(
+                 list if is_write_only or is_dynamic else self.collection_class
+             )
+ 
+-            if (
+-                self._attribute_options.dataclasses_default_factory
+-                is not expected_default_factory
++            # a custom collection class may also be given as the plain
++            # built-in collection type it's based on, e.g. ``list`` for a
++            # ``list`` subclass; the ORM adapts the plain collection to the
++            # configured collection class when it's assigned
++            plain_default_factory = _plain_collection_type(
++                expected_default_factory
++            )
++
++            if default_factory is not expected_default_factory and (
++                plain_default_factory is None
++                or default_factory is not plain_default_factory
+             ):
++                if plain_default_factory is not None:
++                    expected_msg = (
++                        f"{expected_default_factory} or "
++                        f"{plain_default_factory}"
++                    )
++                else:
++                    expected_msg = f"{expected_default_factory}"
++
+                 raise sa_exc.ArgumentError(
+                     "For relationship "
+                     f"{self._format_as_string(cls, key)} using "
+                     "dataclass options, default_factory must be exactly "
+-                    f"{expected_default_factory}"
++                    f"{expected_msg}"
+                 )
+ 
+     @util.preload_module("sqlalchemy.orm.mapper")

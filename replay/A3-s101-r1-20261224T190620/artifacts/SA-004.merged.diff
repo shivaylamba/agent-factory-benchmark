@@ -1,0 +1,42 @@
+diff --git a/doc/build/changelog/unreleased_21/sa_004.rst b/doc/build/changelog/unreleased_21/sa_004.rst
+new file mode 100644
+index 0000000..f8c89d8
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/sa_004.rst
+@@ -0,0 +1,16 @@
++.. change::
++    :tags: bug, sql
++    :tickets: SA-004
++
++    Fixed bug where calling :meth:`_sql.CTE.alias` on a :class:`_sql.CTE`
++    that was itself the product of :meth:`_sql.CTE.alias` would render a
++    FROM clause that referred to the intermediate alias name, which does not
++    appear in the WITH clause, producing invalid SQL.  The FROM clause now
++    refers to the name of the original CTE for alias chains of any length,
++    including anonymous aliases, recursive CTEs and nesting CTEs.  The WITH
++    entry for the original CTE is rendered only once when several aliases of
++    it, or of its aliases, are present in the same statement.
++
++    .. seealso::
++
++        :meth:`_sql.CTE.alias`
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 49569ee..02072cd 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -4358,8 +4358,14 @@ class SQLCompiler(Compiled):
+             return None
+ 
+         if cte._cte_alias is not None:
++            # a CTE that is itself an alias of a CTE.  the WITH entry is
++            # rendered for the original CTE only, so the FROM clause has to
++            # refer to that CTE as well, rather than to an intermediate
++            # alias name that never appears in the WITH clause.
+             pre_alias_cte = cte._cte_alias
+-            cte_pre_alias_name = cte._cte_alias.name
++            while pre_alias_cte._cte_alias is not None:
++                pre_alias_cte = pre_alias_cte._cte_alias
++            cte_pre_alias_name = pre_alias_cte.name
+             if isinstance(cte_pre_alias_name, elements._truncated_label):
+                 cte_pre_alias_name = self._truncated_identifier(
+                     "alias", cte_pre_alias_name

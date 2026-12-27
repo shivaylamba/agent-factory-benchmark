@@ -1,0 +1,18 @@
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..c7864d8 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2340,6 +2340,13 @@ class MSSQLCompiler(compiler.SQLCompiler):
+             )
+         return super().visit_binary(binary, **kwargs)
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def returning_clause(
+         self, stmt, returning_cols, *, populate_result_map, **kw
+     ):

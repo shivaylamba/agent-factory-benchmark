@@ -1,0 +1,72 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index dd78a1f..8b231bf 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6126,11 +6126,41 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        def setup_join_froms(
++            setup_joins: Tuple[_SetupJoinsElement, ...],
++        ) -> Iterator[FromClause]:
++            for right, onclause, left, flags in setup_joins:
++                yield from _from_objects(right)
++                if left is not None:
++                    yield from _from_objects(left)
++
++        # gather all FROM elements that are referenced by this statement,
++        # including those that are only present in _from_obj or in the
++        # left/right sides of _setup_joins.  these all need to be cloned
++        # together so that columns can be matched to their cloned FROM
++        # counterparts, and so that CTEs referenced only in the FROM clause
++        # are copied into the new statement.
++        setup_join_from_elements = set(
++            itertools.chain(
++                setup_join_froms(self._setup_joins),
++                *[
++                    setup_join_froms(memoized._setup_joins)
++                    for memoized in self._memoized_select_entities
++                ],
++            )
++        )
++
++        # include the FROM elements that are nested inside of joins
++        # present in _from_obj, so that columns referring to them are
++        # matched to their cloned counterparts as well.
++        existing_from_elements = set(_from_objects(*self._from_obj))
++
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                setup_join_from_elements,
++                existing_from_elements,
+             )
+         )
+ 
+@@ -6139,14 +6169,21 @@ class Select(
+         # were converted into Join objects.   if so, these need to be
+         # added to _from_obj explicitly, because otherwise they won't be
+         # part of the new state, as they don't associate themselves with
+-        # their columns.
++        # their columns.  froms that are already part of _setup_joins or
++        # _from_obj are excluded, as they are already present in the new
++        # statement and would otherwise be rendered twice.
+         new_froms = {f: clone(f, **kw) for f in all_the_froms}
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
+         add_froms = (
+-            {f for f in new_froms.values() if isinstance(f, Join)}
+-            .difference(all_the_froms)
++            {
++                new_froms[f]
++                for f in all_the_froms
++                if f not in setup_join_from_elements
++                and f not in existing_from_elements
++                and isinstance(new_froms[f], Join)
++            }
+             .difference(existing_from_obj)
+         )
+ 

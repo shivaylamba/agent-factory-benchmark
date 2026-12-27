@@ -1,0 +1,16 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 65b4bd4..899b577 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6151,6 +6151,11 @@ class Select(
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(
++                new_froms[elem[0]]
++                for elem in self._setup_joins
++                if elem[0] in new_froms
++            )
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

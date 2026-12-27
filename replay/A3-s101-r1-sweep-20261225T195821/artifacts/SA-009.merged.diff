@@ -1,0 +1,44 @@
+diff --git a/doc/build/changelog/unreleased_21/sa009.rst b/doc/build/changelog/unreleased_21/sa009.rst
+new file mode 100644
+index 0000000..363391b
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/sa009.rst
+@@ -0,0 +1,11 @@
++.. change::
++    :tags: bug, ext
++    :tickets: SA-009
++
++    Added interception of the in-place ``|=`` operator for
++    :class:`.MutableDict` and the in-place ``*=`` operator for
++    :class:`.MutableList`, so that these operations emit change events to the
++    owning parent object and are included in the next flush.  Previously the
++    underlying ``dict.__ior__`` and ``list.__imul__`` methods mutated the
++    collection without notifying the parent, so the change was not persisted.
++    Multiplying a :class:`.MutableList` by zero now persists an empty list.
+diff --git a/lib/sqlalchemy/ext/mutable.py b/lib/sqlalchemy/ext/mutable.py
+index c2b0344..272211d 100644
+--- a/lib/sqlalchemy/ext/mutable.py
++++ b/lib/sqlalchemy/ext/mutable.py
+@@ -840,6 +840,10 @@ class MutableDict(Mutable, Dict[_KT, _VT]):
+         dict.update(self, *a, **kw)
+         self.changed()
+ 
++    def __ior__(self, other: Any) -> MutableDict[_KT, _VT]:  # type: ignore[override,misc] # noqa: E501
++        self.update(other)
++        return self
++
+     if TYPE_CHECKING:
+ 
+         @overload
+@@ -949,6 +953,11 @@ class MutableList(Mutable, List[_T]):
+         self.extend(x)
+         return self
+ 
++    def __imul__(self, x: SupportsIndex) -> MutableList[_T]:  # type: ignore[override,misc] # noqa: E501
++        list.__imul__(self, x)
++        self.changed()
++        return self
++
+     def insert(self, i: SupportsIndex, x: _T) -> None:
+         list.insert(self, i, x)
+         self.changed()

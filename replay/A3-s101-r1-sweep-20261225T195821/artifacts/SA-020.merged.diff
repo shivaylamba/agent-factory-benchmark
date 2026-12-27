@@ -1,0 +1,34 @@
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index c9a1ea9..dbb6a20 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -4122,17 +4122,18 @@ class Session(_SessionClassMethods, EventTarget):
+             # flush current contents if we expect to load data
+             self._autoflush()
+ 
+-        return [
+-            self._merge(
+-                object_state(instance),
+-                attributes.instance_dict(instance),
+-                load=load,
+-                options=options,
+-                _recursive={},
+-                _resolve_conflict_map={},
+-            )
+-            for instance in instances
+-        ]
++        with self.no_autoflush:
++            return [
++                self._merge(
++                    object_state(instance),
++                    attributes.instance_dict(instance),
++                    load=load,
++                    options=options,
++                    _recursive={},
++                    _resolve_conflict_map={},
++                )
++                for instance in instances
++            ]
+ 
+     def _merge(
+         self,

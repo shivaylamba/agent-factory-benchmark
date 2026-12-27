@@ -1,0 +1,36 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..94ed1a9 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -2291,7 +2291,7 @@ class CTE(
+             name=name,
+             recursive=self.recursive,
+             nesting=self.nesting,
+-            _cte_alias=self,
++            _cte_alias=self._get_pre_alias_cte(),
+             _prefixes=self._prefixes,
+             _suffixes=self._suffixes,
+         )
+@@ -2367,6 +2367,22 @@ class CTE(
+         """
+         return self._restates if self._restates is not None else self
+ 
++    def _get_pre_alias_cte(self) -> CTE[_KeyColCC_co]:
++        """Return the CTE that an alias of this CTE refers to.
++
++        An alias of a CTE renders as ``<cte name> AS <alias name>``, where
++        ``<cte name>`` is the name of the CTE that renders the WITH entry.
++        When this CTE is itself an alias of another CTE, the chain of
++        aliases is followed so that the original CTE is referenced, rather
++        than an intermediate alias name that never appears in the WITH
++        clause.
++
++        """
++        cte = self
++        while cte._cte_alias is not None:
++            cte = cte._cte_alias
++        return cte
++
+     if TYPE_CHECKING:
+ 
+         def with_cols(self, type_: type[_TC_co]) -> CTE[_TC_co]: ...

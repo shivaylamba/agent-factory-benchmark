@@ -1,0 +1,22 @@
+diff --git a/lib/sqlalchemy/orm/context.py b/lib/sqlalchemy/orm/context.py
+index ab6b7b3..056f297 100644
+--- a/lib/sqlalchemy/orm/context.py
++++ b/lib/sqlalchemy/orm/context.py
+@@ -1025,6 +1025,9 @@ class FromStatement(GroupedElement, Generative, TypedReturnsRows[Unpack[_Ts]]):
+ 
+         """
+ 
++        if compiler._collect_params:
++            compiler._add_to_params(self)
++
+         compile_state = self._compile_state_factory(self, compiler, **kw)
+ 
+         toplevel = not compiler.stack
+@@ -1551,6 +1554,7 @@ class _ORMSelectCompileState(_ORMCompileState, SelectState):
+             _with_options=statement._with_options,
+             _compile_state_funcs=statement._compile_state_funcs,
+             _execution_options=statement._execution_options,
++            _params=statement._params,
+             _propagate_attrs=statement._propagate_attrs,
+         )
+         return stmt

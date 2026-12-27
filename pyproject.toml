@@ -1,0 +1,37 @@
+[project]
+name = "cache-native-factory"
+version = "0.1.0"
+description = "A Boss-and-Builders software factory benchmark built around prompt-prefix caching"
+requires-python = ">=3.11"
+dependencies = [
+  "httpx>=0.27",
+  "matplotlib>=3.8",
+  "pydantic>=2.7",
+  "pyyaml>=6",
+]
+
+[project.scripts]
+cnf = "cnf.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cnf"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = ["docker: needs a running Docker daemon and the target image"]
+
+[tool.ruff]
+line-length = 130
+extend-exclude = ["bench/hidden", "work", "runs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

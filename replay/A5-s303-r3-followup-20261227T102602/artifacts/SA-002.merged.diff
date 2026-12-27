@@ -1,0 +1,22 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index 0ff5878..c182c80 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2135,8 +2135,15 @@ class MySQLDDLCompiler(
+             "SUBPARTITION_BY",
+         ]
+ 
+-        nonpart_options = set(opts).difference(partition_options)
+-        part_options = set(opts).intersection(partition_options)
++        # maintain the order in which the options were passed to the
++        # Table object; "opts" is built from the insertion-ordered
++        # dialect keyword arguments, so iterating it is deterministic
++        # across processes.  the topological sorts below then apply the
++        # required relative ordering on top of that.
++        nonpart_options = [
++            opt for opt in opts if opt not in partition_options
++        ]
++        part_options = [opt for opt in opts if opt in partition_options]
+ 
+         for opt in topological.sort(
+             [

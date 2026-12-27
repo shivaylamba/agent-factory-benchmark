@@ -1,0 +1,35 @@
+diff --git a/lib/sqlalchemy/ext/mutable.py b/lib/sqlalchemy/ext/mutable.py
+index c2b0344..28b568e 100644
+--- a/lib/sqlalchemy/ext/mutable.py
++++ b/lib/sqlalchemy/ext/mutable.py
+@@ -415,6 +415,7 @@ from ..sql.base import SchemaEventTarget
+ from ..sql.schema import Column
+ from ..sql.type_api import TypeEngine
+ from ..util import memoized_property
++from ..util.typing import Self
+ 
+ _KT = TypeVar("_KT")  # Key type.
+ _VT = TypeVar("_VT")  # Value type.
+@@ -840,6 +841,10 @@ class MutableDict(Mutable, Dict[_KT, _VT]):
+         dict.update(self, *a, **kw)
+         self.changed()
+ 
++    def __ior__(self, other: Any) -> Self:
++        self.update(other)
++        return self
++
+     if TYPE_CHECKING:
+ 
+         @overload
+@@ -949,6 +954,11 @@ class MutableList(Mutable, List[_T]):
+         self.extend(x)
+         return self
+ 
++    def __imul__(self, x: SupportsIndex) -> Self:
++        list.__imul__(self, x)
++        self.changed()
++        return self
++
+     def insert(self, i: SupportsIndex, x: _T) -> None:
+         list.insert(self, i, x)
+         self.changed()

@@ -1,0 +1,40 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index f6b544d..e90db03 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5021,10 +5021,15 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+         # optionally quoted token
+         qtoken = r'(?:"(?:[^"]|"")+"|[\w]+?)'
+ 
++        # PostgreSQL 18 temporal constraints mark the last column of the
++        # constraint with the PERIOD keyword, e.g.
++        # FOREIGN KEY (parent_id, PERIOD valid) REFERENCES t(id, PERIOD valid)
++        period = r"(?:PERIOD\s+)?"
++
+         # https://www.postgresql.org/docs/current/static/sql-createtable.html
+         return re.compile(
+             r"FOREIGN KEY \((.*?)\) "
+-            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{qtoken}(?: *, *)?)+)\)"  # noqa: E501
++            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{period}{qtoken}(?: *, *)?)+)\)"  # noqa: E501
+             r"[\s]?(MATCH (FULL|PARTIAL|SIMPLE)+)?"
+             r"[\s]?(?:ON (UPDATE|DELETE) "
+             r"(CASCADE|RESTRICT|NO ACTION|"
+@@ -5056,6 +5061,18 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             initially,
+         ) = m
+ 
++        # remove the PERIOD keyword used by PostgreSQL 18 temporal
++        # constraints; the constraint is reflected as an ordinary one
++        def _strip_period(value):
++            return re.sub(
++                r'"(?:[^"]|"")*"|\bPERIOD\s+',
++                lambda m: m.group(0) if m.group(0).startswith('"') else "",
++                value,
++            )
++
++        constrained_columns = _strip_period(constrained_columns)
++        referred_columns = _strip_period(referred_columns)
++
+         onupdate = (
+             upddelval1
+             if upddelkey1 == "UPDATE"

@@ -1,0 +1,50 @@
+diff --git a/doc/build/changelog/unreleased_20/13519.rst b/doc/build/changelog/unreleased_20/13519.rst
+new file mode 100644
+index 0000000..d57471a
+--- /dev/null
++++ b/doc/build/changelog/unreleased_20/13519.rst
+@@ -0,0 +1,9 @@
++.. change::
++    :tags: bug, postgresql, reflection
++    :tickets: 13519
++
++    Fixed issue in PostgreSQL reflection where a foreign key constraint using
++    the PostgreSQL 18 ``PERIOD`` syntax, such as ``FOREIGN KEY (parent_id,
++    PERIOD valid) REFERENCES t(id, PERIOD valid)``, would fail to reflect.
++    The ``PERIOD`` keyword is now ignored so that the constraint is reflected
++    as an ordinary foreign key on the same columns.
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index ebf398c..933b712 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5021,10 +5021,14 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+         # optionally quoted token
+         qtoken = r'(?:"(?:[^"]|"")+"|[\w]+?)'
+ 
++        # PostgreSQL 18 temporal foreign keys may include the PERIOD keyword
++        # before the last column name in either column list
++        period = r"(?:PERIOD\s+)?"
++
+         # https://www.postgresql.org/docs/current/static/sql-createtable.html
+         return re.compile(
+             r"FOREIGN KEY \((.*?)\) "
+-            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{qtoken}(?: *, *)?)+)\)"  # noqa: E501
++            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{period}{qtoken}(?: *, *)?)+)\)"  # noqa: E501
+             r"[\s]?(MATCH (FULL|PARTIAL|SIMPLE)+)?"
+             r"[\s]?(?:ON (UPDATE|DELETE) "
+             r"(CASCADE|RESTRICT|NO ACTION|"
+@@ -5056,6 +5060,14 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             initially,
+         ) = m
+ 
++        # PostgreSQL 18 temporal foreign keys include the PERIOD keyword
++        # before the last column name; remove it so the constraint reflects
++        # as an ordinary foreign key
++        constrained_columns = re.sub(
++            r"\bPERIOD\s+", "", constrained_columns
++        )
++        referred_columns = re.sub(r"\bPERIOD\s+", "", referred_columns)
++
+         onupdate = (
+             upddelval1
+             if upddelkey1 == "UPDATE"

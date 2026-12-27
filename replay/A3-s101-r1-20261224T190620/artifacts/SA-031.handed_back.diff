@@ -1,0 +1,47 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index c5d3ead..ac81db3 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6128,11 +6128,16 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        setup_join_froms = set(
++            _from_objects(*[elem[0] for elem in self._setup_joins])
++        )
++
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                setup_join_froms,
++                _from_objects(*self._from_obj),
+             )
+         )
+ 
+@@ -6145,11 +6150,23 @@ class Select(
+         new_froms = {f: clone(f, **kw) for f in all_the_froms}
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+-        existing_from_obj = [clone(f, **kw) for f in self._from_obj]
++        # use the clones we already made for any FROM element that was
++        # gathered above, so that columns and the FROM clause refer to the
++        # same cloned element (e.g. a CTE referenced only in the FROM).
++        existing_from_obj = [
++            new_froms[f] if f in new_froms else clone(f, **kw)
++            for f in self._from_obj
++        ]
+         add_froms = (
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            # a join that replaces the target of a join() / join_from()
++            # is spliced into the FROM list by the join itself; adding it
++            # here as well would render it twice.
++            .difference(
++                new_froms[f] for f in setup_join_froms if f in new_froms
++            )
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

@@ -1,0 +1,18 @@
+diff --git a/lib/sqlalchemy/orm/context.py b/lib/sqlalchemy/orm/context.py
+index ab6b7b3..bd27968 100644
+--- a/lib/sqlalchemy/orm/context.py
++++ b/lib/sqlalchemy/orm/context.py
+@@ -1025,6 +1025,13 @@ class FromStatement(GroupedElement, Generative, TypedReturnsRows[Unpack[_Ts]]):
+ 
+         """
+ 
++        if compiler._collect_params:
++            # the FromStatement itself is not visited by the compiler, so
++            # its params have to be added explicitly.  this mirrors the
++            # cache-key path, where the outer statement's params take
++            # precedence over those of the inner statement.
++            compiler._add_to_params(self)
++
+         compile_state = self._compile_state_factory(self, compiler, **kw)
+ 
+         toplevel = not compiler.stack

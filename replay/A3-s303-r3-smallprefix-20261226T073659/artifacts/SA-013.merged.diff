@@ -1,0 +1,55 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 0dcef4d..ec67e64 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5018,10 +5018,16 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+         # optionally quoted token
+         qtoken = r'(?:"(?:[^"]|"")+"|[\w]+?)'
+ 
++        # PostgreSQL 18 allows the PERIOD keyword to precede the last column
++        # in the constrained and referred column lists of a temporal foreign
++        # key.  The keyword is not part of the column name and is not
++        # reflected.
++        period = r"(?:PERIOD\s+)?"
++
+         # https://www.postgresql.org/docs/current/static/sql-createtable.html
+         return re.compile(
+             r"FOREIGN KEY \((.*?)\) "
+-            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{qtoken}(?: *, *)?)+)\)"  # noqa: E501
++            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{period}{qtoken}(?: *, *)?)+)\)"  # noqa: E501
+             r"[\s]?(MATCH (FULL|PARTIAL|SIMPLE)+)?"
+             r"[\s]?(?:ON (UPDATE|DELETE) "
+             r"(CASCADE|RESTRICT|NO ACTION|"
+@@ -5033,6 +5039,22 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             r"[\s]?(INITIALLY (DEFERRED|IMMEDIATE)+)?"
+         )
+ 
++    @staticmethod
++    def _strip_period_keyword(columns):
++        """remove the PostgreSQL 18 PERIOD keyword from a column list.
++
++        Temporal foreign keys may prefix the last column of either column
++        list with the PERIOD keyword; it is not part of the column name and
++        is not reflected.
++
++        """
++        if "PERIOD" not in columns:
++            return columns
++        return ", ".join(
++            re.sub(r"^PERIOD\s+", "", col)
++            for col in re.split(r"\s*,\s*", columns)
++        )
++
+     def _parse_fk(self, condef):
+         FK_REGEX = self._fk_regex_pattern
+         m = re.search(FK_REGEX, condef).groups()
+@@ -5053,6 +5075,9 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             initially,
+         ) = m
+ 
++        constrained_columns = self._strip_period_keyword(constrained_columns)
++        referred_columns = self._strip_period_keyword(referred_columns)
++
+         onupdate = (
+             upddelval1
+             if upddelkey1 == "UPDATE"

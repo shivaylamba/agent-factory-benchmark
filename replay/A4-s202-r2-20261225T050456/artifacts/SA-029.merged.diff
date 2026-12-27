@@ -1,0 +1,97 @@
+diff --git a/doc/build/changelog/unreleased_21/13509.rst b/doc/build/changelog/unreleased_21/13509.rst
+new file mode 100644
+index 0000000..dd6065d
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13509.rst
+@@ -0,0 +1,12 @@
++.. change::
++    :tags: bug, orm
++    :tickets: 13509
++
++    Fixed issue where deleting the parent object of a
++    :paramref:`_orm.relationship.post_update` one-to-many relationship would
++    emit an UPDATE statement that set the child foreign key to NULL twice:
++    once within the regular UPDATE of the child rows and again within the
++    post-update statement.  The foreign key column is now omitted from the
++    regular UPDATE when the post-update is responsible for NULLing it out,
++    so that the value is set only once.  The post-update statement continues
++    to run before the DELETE of the parent row.
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..e550da1 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -357,6 +357,7 @@ class _OneToManyDP(_DependencyProcessor):
+                     (child_saves, after_save),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
++                    (child_post_updates, parent_deletes),
+                     (before_delete, child_pre_updates),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+@@ -560,6 +561,7 @@ class _OneToManyDP(_DependencyProcessor):
+                             )
+                             if self.post_update and child:
+                                 self._post_update(child, uowcommit, [state])
++                                uowcommit.post_update_null_states.add(child)
+ 
+                     if self.post_update or not self.cascade.delete:
+                         for child in set(history.unchanged).difference(
+@@ -573,6 +575,9 @@ class _OneToManyDP(_DependencyProcessor):
+                                     self._post_update(
+                                         child, uowcommit, [state]
+                                     )
++                                    uowcommit.post_update_null_states.add(
++                                        child
++                                    )
+ 
+                     # technically, we can even remove each child from the
+                     # collection here too.  but this would be a somewhat
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..4d65718 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -468,6 +468,17 @@ def _collect_update_commands(
+ 
+         propkey_to_col = mapper._propkey_to_col[table]
+ 
++        if not bulk and uowtransaction is not None:
++            _, post_update_cols = uowtransaction.post_update_states.get(
++                mapper.base_mapper, ((), ())
++            )
++            null_out_post_update = (
++                state in uowtransaction.post_update_null_states
++            )
++        else:
++            post_update_cols = ()
++            null_out_post_update = False
++
+         if bulk:
+             # keys here are mapped attribute keys, so
+             # look at mapper attribute keys for pk
+@@ -486,6 +497,9 @@ def _collect_update_commands(
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
++                if null_out_post_update and col in post_update_cols:
++                    continue
++
+                 if hasattr(value, "__clause_element__") or isinstance(
+                     value, sql.ClauseElement
+                 ):
+diff --git a/lib/sqlalchemy/orm/unitofwork.py b/lib/sqlalchemy/orm/unitofwork.py
+index bf63aff..a0cf45f 100644
+--- a/lib/sqlalchemy/orm/unitofwork.py
++++ b/lib/sqlalchemy/orm/unitofwork.py
+@@ -207,6 +207,12 @@ class UOWTransaction:
+         # columns which should be included in the update.
+         self.post_update_states = util.defaultdict(lambda: (set(), set()))
+ 
++        # states which are receiving a post update in order to NULL out a
++        # foreign key as a result of a parent DELETE.  the foreign key
++        # columns are omitted from the regular UPDATE for these states so
++        # that the value is only set once, by the post update.
++        self.post_update_null_states = set()
++
+     @property
+     def has_work(self):
+         return bool(self.states)

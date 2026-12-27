@@ -1,0 +1,67 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..3fd45ec 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -360,6 +360,7 @@ class _OneToManyDP(_DependencyProcessor):
+                     (before_delete, child_pre_updates),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
++                    (child_post_updates, parent_deletes),
+                 ]
+             )
+         else:
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..cb44481 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -468,6 +468,11 @@ def _collect_update_commands(
+ 
+         propkey_to_col = mapper._propkey_to_col[table]
+ 
++        if uowtransaction is not None:
++            post_update_cols = uowtransaction.post_update_state_cols.get(state)
++        else:
++            post_update_cols = None
++
+         if bulk:
+             # keys here are mapped attribute keys, so
+             # look at mapper attribute keys for pk
+@@ -486,6 +491,11 @@ def _collect_update_commands(
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
++                if post_update_cols and col in post_update_cols:
++                    # this column is written by the post update operation;
++                    # don't include it in the regular UPDATE
++                    continue
++
+                 if hasattr(value, "__clause_element__") or isinstance(
+                     value, sql.ClauseElement
+                 ):
+diff --git a/lib/sqlalchemy/orm/unitofwork.py b/lib/sqlalchemy/orm/unitofwork.py
+index bf63aff..172ca91 100644
+--- a/lib/sqlalchemy/orm/unitofwork.py
++++ b/lib/sqlalchemy/orm/unitofwork.py
+@@ -207,6 +207,14 @@ class UOWTransaction:
+         # columns which should be included in the update.
+         self.post_update_states = util.defaultdict(lambda: (set(), set()))
+ 
++        # per-state collection of columns which are handled by a
++        # "post update" call.  these columns are omitted from the
++        # regular UPDATE statement emitted for the state, so that the
++        # value is written only once, by the post update.
++        self.post_update_state_cols: Dict[
++            InstanceState[Any], Set[Any]
++        ] = util.defaultdict(set)
++
+     @property
+     def has_work(self):
+         return bool(self.states)
+@@ -343,6 +351,7 @@ class UOWTransaction:
+         states, cols = self.post_update_states[mapper]
+         states.add(state)
+         cols.update(post_update_cols)
++        self.post_update_state_cols[state].update(post_update_cols)
+ 
+     def _per_mapper_flush_actions(self, mapper):
+         saves = _SaveUpdateAll(self, mapper.base_mapper)

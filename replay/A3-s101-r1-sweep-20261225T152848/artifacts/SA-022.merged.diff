@@ -1,0 +1,47 @@
+diff --git a/doc/build/changelog/unreleased_21/13522.rst b/doc/build/changelog/unreleased_21/13522.rst
+new file mode 100644
+index 0000000..d0e94aa
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13522.rst
+@@ -0,0 +1,15 @@
++.. change::
++    :tags: bug, engine
++    :tickets: 13522
++
++    Fixed issue where the :paramref:`_sa.create_engine.hide_parameters`
++    setting was not applied to SQL that is executed separately from the main
++    statement, such as a column default that is a SQL expression which is
++    fired off ahead of an INSERT.  These statements, logged with the
++    ``[raw sql]`` prefix, now render as
++    ``[raw sql] [SQL parameters hidden due to hide_parameters=True]`` when
++    parameter hiding is enabled.  When parameter hiding is not enabled, the
++    parameters are now also subject to the same long-value truncation that
++    applies to the parameters of the main statement, so that very long values
++    are shortened in the log using the ``... (N characters truncated) ...``
++    format.
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 1682f5f..aebca56 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -2174,7 +2174,20 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+             if self._echo:
+                 self._log_info(statement)
+-                self._log_info("[raw sql] %r", parameters)
++                if not self.engine.hide_parameters:
++                    self._log_info(
++                        "[raw sql] %r",
++                        sql_util._repr_params(
++                            parameters,
++                            batches=10,
++                            ismulti=False,
++                        ),
++                    )
++                else:
++                    self._log_info(
++                        "[raw sql] [SQL parameters hidden due to "
++                        "hide_parameters=True]"
++                    )
+ 
+             for fn in (
+                 ()

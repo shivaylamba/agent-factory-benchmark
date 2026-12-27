@@ -1,0 +1,62 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 156176d..80a03f8 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6122,14 +6122,29 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
+-        all_the_froms = set(
++        # froms that are part of the columns clause or WHERE clause.  these
++        # are the ones that may need to be added to _from_obj if they were
++        # replaced with a Join object.
++        column_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
+             )
+         )
+ 
++        # the target of join() / join_from().  these are already part of
++        # the join setup, so they are not considered when adding new FROM
++        # objects below.
++        setup_joins = list(self._setup_joins)
++        for memoized in self._memoized_select_entities:
++            setup_joins.extend(memoized._setup_joins)
++
++        setup_join_targets = set(
++            _from_objects(*[elem[0] for elem in setup_joins])
++        )
++
++        all_the_froms = column_froms.union(setup_join_targets)
++
+         # do a clone for the froms we've gathered.  what is important here
+         # is if any of the things we are selecting from, like tables,
+         # were converted into Join objects.   if so, these need to be
+@@ -6144,8 +6159,25 @@ class Select(
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(
++                new_froms[f] for f in setup_join_targets if f in new_froms
++            )
+         )
+ 
++        # ensure that columns which refer to FROM objects that are only
++        # present in the FROM clause, or that are the explicit left side of
++        # join_from(), are matched to their cloned versions as well.  this
++        # is done after the above steps so that the order in which elements
++        # are cloned is unchanged.
++        for f, new_f in zip(self._from_obj, existing_from_obj):
++            new_froms.setdefault(f, new_f)
++
++        for f in _from_objects(
++            *[elem[2] for elem in setup_joins if elem[2] is not None]
++        ):
++            if f not in new_froms:
++                new_froms[f] = clone(f, **kw)
++
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)
+ 
+         # 3. clone everything else, making sure we use columns

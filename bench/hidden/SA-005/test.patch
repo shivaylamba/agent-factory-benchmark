@@ -1,0 +1,99 @@
+diff --git a/test/orm/test_utils.py b/test/orm/test_utils.py
+index 9362ac9dcdcabafa014ed60a15b608651d58bba5..1fae63cf3b7352975e66c9b65e019022614c07a7 100644
+--- a/test/orm/test_utils.py
++++ b/test/orm/test_utils.py
+@@ -15,7 +15,6 @@ from sqlalchemy.exc import ArgumentError
+ from sqlalchemy.ext.hybrid import hybrid_method
+ from sqlalchemy.ext.hybrid import hybrid_property
+ from sqlalchemy.orm import aliased
+-from sqlalchemy.orm import clear_mappers
+ from sqlalchemy.orm import Mapped
+ from sqlalchemy.orm import mapped_column
+ from sqlalchemy.orm import relationship
+@@ -167,7 +166,6 @@ class AliasedClassTest(fixtures.MappedTest, AssertsCompiledSQL):
+             Column("x", Integer),
+             Column("y", Integer),
+         )
+-        clear_mappers()
+         self.mapper_registry.map_imperatively(
+             cls, table, properties=properties
+         )
+@@ -212,6 +210,41 @@ class AliasedClassTest(fixtures.MappedTest, AssertsCompiledSQL):
+             select(alias), "SELECT pp.id, pp.x, pp.y FROM point AS pp"
+         )
+ 
++    def test_named_flat_entity_join_of_anon_aliases(self):
++        """test #13583"""
++
++        class Point:
++            pass
++
++        m = MetaData()
++        point = Table(
++            "point",
++            m,
++            Column("id", Integer(), primary_key=True),
++            Column("x", Integer),
++        )
++        point_detail = Table(
++            "point_detail",
++            m,
++            Column("pid", ForeignKey("point.id"), primary_key=True),
++            Column("z", Integer),
++        )
++        p_a = point.alias()
++        pd_a = point_detail.alias()
++
++        self.mapper_registry.map_imperatively(
++            Point, p_a.join(pd_a, p_a.c.id == pd_a.c.pid)
++        )
++
++        alias = aliased(Point, name="pp", flat=True)
++
++        self.assert_compile(
++            select(alias),
++            "SELECT anon_1.id, anon_1.x, anon_2.pid, anon_2.z "
++            "FROM point AS anon_1 JOIN point_detail AS anon_2 "
++            "ON anon_1.id = anon_2.pid",
++        )
++
+     def test_not_instantiatable(self):
+         class Point:
+             pass
+diff --git a/test/sql/test_selectable.py b/test/sql/test_selectable.py
+index 19d3c82e1c083ac44abb695cd528c29491709087..01aebb37244e0102723d5b978d50065a02f470ed 100644
+--- a/test/sql/test_selectable.py
++++ b/test/sql/test_selectable.py
+@@ -2036,6 +2036,32 @@ class JoinAnonymizingTest(fixtures.TestBase, AssertsCompiledSQL):
+             "a AS foo_a JOIN b AS foo_b ON foo_a.a = foo_b.b",
+         )
+ 
++    def test_join_of_anon_aliases_alias_name_flat(self):
++        """test #13583"""
++        a = table("a", column("a")).alias()
++        b = table("b", column("b")).alias()
++
++        self.assert_compile(
++            select(
++                a.join(b, a.c.a == b.c.b)._anonymous_fromclause(
++                    name="foo", flat=True
++                )
++            ),
++            "SELECT anon_1.a, anon_2.b FROM a AS anon_1 "
++            "JOIN b AS anon_2 ON anon_1.a = anon_2.b",
++        )
++
++    def test_join_of_named_aliases_alias_name_flat(self):
++        a = table("a", column("a")).alias("aa")
++        b = table("b", column("b")).alias("bb")
++
++        self.assert_compile(
++            a.join(b, a.c.a == b.c.b)._anonymous_fromclause(
++                name="foo", flat=True
++            ),
++            "a AS foo_aa JOIN b AS foo_bb ON foo_aa.a = foo_bb.b",
++        )
++
+     def test_composed_join_alias_flat(self):
+         a = table("a", column("a"))
+         b = table("b", column("b"))

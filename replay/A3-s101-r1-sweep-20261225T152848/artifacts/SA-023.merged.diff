@@ -1,0 +1,43 @@
+diff --git a/lib/sqlalchemy/sql/operators.py b/lib/sqlalchemy/sql/operators.py
+index b5c4cbf..8c326b8 100644
+--- a/lib/sqlalchemy/sql/operators.py
++++ b/lib/sqlalchemy/sql/operators.py
+@@ -2891,6 +2891,13 @@ _OPERATOR_CLASSES: util.immutabledict[OperatorType, OperatorClass] = (
+ )
+ 
+ 
++#: Operators that are valid for all datatypes, regardless of the type's
++#: :attr:`.TypeEngine.operator_classes` setting.  IS NULL / IS NOT NULL are
++#: accepted by every SQL datatype, so these operators are exempt from
++#: operator class validation.
++_UNIVERSAL_OPERATORS: frozenset[OperatorType] = frozenset({is_, is_not})
++
++
+ def is_precedent(
+     operator: OperatorType, against: Optional[OperatorType]
+ ) -> bool:
+diff --git a/lib/sqlalchemy/sql/type_api.py b/lib/sqlalchemy/sql/type_api.py
+index bf9701f..613efef 100644
+--- a/lib/sqlalchemy/sql/type_api.py
++++ b/lib/sqlalchemy/sql/type_api.py
+@@ -35,6 +35,7 @@ from .base import SchemaEventTarget
+ from .cache_key import CacheConst
+ from .cache_key import NO_CACHE
+ from .operators import _OPERATOR_CLASSES
++from .operators import _UNIVERSAL_OPERATORS
+ from .operators import ColumnOperators
+ from .operators import custom_op
+ from .operators import OperatorClass
+@@ -215,8 +216,10 @@ class TypeEngine(Visitable, Generic[_T]):
+                 except KeyError:
+                     operator_class = OperatorClass.UNSPECIFIED
+ 
+-            if not operator_class & self.type.operator_classes:
+-
++            if (
++                not operator_class & self.type.operator_classes
++                and op not in _UNIVERSAL_OPERATORS
++            ):
+                 if self.type.operator_classes is OperatorClass.UNSPECIFIED:
+                     util.warn_deprecated(
+                         f"Type object {self.type.__class__} does not refer "

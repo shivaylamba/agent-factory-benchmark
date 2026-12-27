@@ -1,0 +1,50 @@
+diff --git a/lib/sqlalchemy/orm/relationships.py b/lib/sqlalchemy/orm/relationships.py
+index d0f1a13..64f1586 100644
+--- a/lib/sqlalchemy/orm/relationships.py
++++ b/lib/sqlalchemy/orm/relationships.py
+@@ -1921,10 +1921,43 @@ class RelationshipProperty(
+                 list if is_write_only or is_dynamic else self.collection_class
+             )
+ 
+-            if (
++            default_factory = (
+                 self._attribute_options.dataclasses_default_factory
+-                is not expected_default_factory
++            )
++
++            # a custom collection class may be based on one of the plain
++            # builtin collection types; accept that plain type as well as
++            # subclasses of it, in addition to the collection class itself.
++            # the attribute is still adapted to the configured collection
++            # class when the value is assigned.
++            plain_collection_type = None
++            if isinstance(expected_default_factory, type):
++                for collection_type in (list, set, dict):
++                    if issubclass(
++                        expected_default_factory, collection_type
++                    ):
++                        plain_collection_type = collection_type
++                        break
++
++            if (
++                plain_collection_type is not None
++                and plain_collection_type is not expected_default_factory
+             ):
++                if not (
++                    default_factory is expected_default_factory
++                    or (
++                        isinstance(default_factory, type)
++                        and issubclass(default_factory, plain_collection_type)
++                    )
++                ):
++                    raise sa_exc.ArgumentError(
++                        "For relationship "
++                        f"{self._format_as_string(cls, key)} using "
++                        "dataclass options, default_factory must be exactly "
++                        f"{expected_default_factory} or "
++                        f"{plain_collection_type}"
++                    )
++            elif default_factory is not expected_default_factory:
+                 raise sa_exc.ArgumentError(
+                     "For relationship "
+                     f"{self._format_as_string(cls, key)} using "

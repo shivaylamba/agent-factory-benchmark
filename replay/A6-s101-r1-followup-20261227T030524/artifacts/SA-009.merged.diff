@@ -1,0 +1,27 @@
+diff --git a/lib/sqlalchemy/ext/mutable.py b/lib/sqlalchemy/ext/mutable.py
+index c2b0344..24d04c0 100644
+--- a/lib/sqlalchemy/ext/mutable.py
++++ b/lib/sqlalchemy/ext/mutable.py
+@@ -836,6 +836,10 @@ class MutableDict(Mutable, Dict[_KT, _VT]):
+         dict.__delitem__(self, key)
+         self.changed()
+ 
++    def __ior__(self, other: Any) -> MutableDict[_KT, _VT]:  # type: ignore[override,misc] # noqa: E501
++        self.update(other)
++        return self
++
+     def update(self, *a: Any, **kw: _VT) -> None:
+         dict.update(self, *a, **kw)
+         self.changed()
+@@ -949,6 +953,11 @@ class MutableList(Mutable, List[_T]):
+         self.extend(x)
+         return self
+ 
++    def __imul__(self, x: SupportsIndex) -> MutableList[_T]:  # type: ignore[override,misc] # noqa: E501
++        list.__imul__(self, x)
++        self.changed()
++        return self
++
+     def insert(self, i: SupportsIndex, x: _T) -> None:
+         list.insert(self, i, x)
+         self.changed()

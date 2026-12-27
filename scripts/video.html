@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1920px; height: 1080px; background: #fff; color: #191919; font: 400 34px/1.4 Inter, "DejaVu Sans", sans-serif; overflow: hidden; }
+  .scene { position: absolute; inset: 0; padding: 90px 120px; opacity: 0; }
+  h1 { font-size: 84px; line-height: 1.12; letter-spacing: -.02em; max-width: 1500px; }
+  h2 { font-size: 56px; line-height: 1.2; letter-spacing: -.015em; margin-bottom: 14px; }
+  p.sub { color: #666; font-size: 34px; max-width: 1500px; }
+  .fade { opacity: 0; }
+  .note { position: absolute; left: 120px; right: 120px; bottom: 60px; color: #666; font-size: 26px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .flow { display: flex; align-items: center; gap: 28px; margin-top: 110px; }
+  .box { border: 2px solid #d8d8d8; border-radius: 18px; padding: 34px 36px; flex: 1; min-height: 300px; }
+  .box b { font-size: 40px; display: block; margin-bottom: 12px; }
+  .box span { color: #555; font-size: 30px; }
+  .arrow { font-size: 54px; color: #999; }
+  .rows { margin-top: 64px; }
+  .row { display: grid; grid-template-columns: 26px 560px 1fr; gap: 30px; align-items: center; padding: 26px 0; border-top: 2px solid #eee; }
+  .chip { width: 26px; height: 64px; border-radius: 6px; }
+  .row b { font-size: 40px; } .row span { color: #555; font-size: 32px; }
+  .lane { display: grid; grid-template-columns: 380px 1fr 250px 210px; gap: 30px; align-items: center; height: 178px; border-top: 2px solid #eee; }
+  .lane b { font-size: 36px; display: block; line-height: 1.2; } .lane small { color: #666; font-size: 26px; }
+  .cells { display: grid; grid-template-columns: repeat(15, 1fr); gap: 8px; }
+  .cell { height: 44px; border-radius: 6px; background: #ececec; }
+  .big { font-size: 52px; font-weight: 700; text-align: right; } .lab { color: #666; font-size: 24px; text-align: right; }
+  .stack { width: 1660px; margin-top: 46px; }
+  .stack h3 { font-size: 34px; margin-bottom: 14px; }
+  .bar { display: flex; gap: 6px; height: 118px; }
+  .seg { border-radius: 10px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 28px; line-height: 1.2; padding: 0 12px; }
+  .hit { background: #d9efdc; } .new { background: #f9dbe8; }
+  .bars { margin-top: 60px; }
+  .hbar { display: grid; grid-template-columns: 520px 1fr; gap: 30px; align-items: center; height: 112px; }
+  .hbar .t { font-size: 34px; font-weight: 600; line-height: 1.2; } .hbar .t small { display: block; font-weight: 400; color: #666; font-size: 25px; }
+  .fill { display: flex; align-items: center; gap: 20px; }
+  .fill i { height: 54px; border-radius: 0 8px 8px 0; display: block; } .fill b { font-size: 38px; white-space: nowrap; } .fill span { color: #666; font-size: 27px; white-space: nowrap; }
+  li { margin: 26px 0; font-size: 40px; max-width: 1560px; }
+</style>
+<body></body>
+<script>
+  const D = /*DATA*/null;
+  const el = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; };
+  const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const money = (v, n = 2) => "$" + v.toFixed(n);
+  const scenes = [];
+  const add = (seconds, html, step = () => {}) => {
+    const node = el(`<div class="scene">${html}</div>`);
+    document.body.append(node);
+    scenes.push({ seconds, node, step });
+  };
+  const reveal = (node, t, every = 0.7, from = 0.5) =>
+    node.querySelectorAll(".fade").forEach((e, i) => { e.style.opacity = ease((t - from - i * every) / 0.5); });
+  const bars = (rows, max) => `<div class="bars">${rows.map((r) => `<div class="hbar fade"><div class="t">${r.name}<small>${r.note}</small></div>
+    <div class="fill"><i style="background:${r.color}" data-w="${(r.cpmc / max) * 640}"></i><b class="num">${money(r.cpmc, 3)}</b><span>${r.after}</span></div></div>`).join("")}</div>`;
+  const grow = (node, t) => { reveal(node, t, 0.8); node.querySelectorAll("i").forEach((e, i) => { e.style.width = Math.max(3, e.dataset.w * ease((t - 0.7 - i * 0.8) / 0.9)) + "px"; }); };
+
+  add(8, `<div style="margin-top:270px"><h1 class="fade">Does prompt caching make a team of coding agents affordable?</h1>
+    <p class="sub fade" style="margin-top:34px">We fixed the same 30 real SQLAlchemy bugs with four setups on Nebius Token Factory.</p></div>`, reveal);
+
+  add(13, `<h2 class="fade">A software factory</h2><p class="sub fade">Agents write the code. A fixed test gate decides what merges.</p>
+    <div class="flow"><div class="box fade"><b>Boss</b><span>${D.boss}. Reads the repository and writes a work order for each bug.</span></div><div class="arrow fade">→</div>
+    <div class="box fade"><b>4 Builders</b><span>${D.builder}. Each fixes one bug at a time in its own copy.</span></div><div class="arrow fade">→</div>
+    <div class="box fade"><b>Gate</b><span>Runs the full test suite, plus hidden tests the agents never see.</span></div></div>`, reveal);
+
+  add(14, `<h2 class="fade">Four setups, same bugs, same gate</h2><div class="rows">${D.race.map((r) => `<div class="row fade"><div class="chip" style="background:${r.color}"></div><b>${r.name}</b><span>${r.what}</span></div>`).join("")}</div>`,
+    (n, t) => reveal(n, t, 1.4));
+
+  const SECONDS = 58;
+  add(SECONDS, `<h2>Round 2, replayed from the logs</h2><p class="sub num" id="clock"></p>
+    <div style="margin-top:26px">${D.race.map((r, i) => `<div class="lane"><div><b>${r.name}</b><small id="done${i}">working</small></div>
+      <div class="cells">${"<div class='cell'></div>".repeat(30)}</div>
+      <div><div class="big num" id="n${i}">0</div><div class="lab">verified fixes</div></div>
+      <div><div class="big num" id="c${i}">$0</div><div class="lab">spent</div></div></div>`).join("")}</div>
+    <div class="note">Each square is one merged fix that still passed when the finished branch was tested again.</div>`,
+    (node, t) => {
+      const end = Math.max(...D.race.map((r) => r.minutes)), now = Math.min(end, (Math.max(0, t - 1.5) / (SECONDS - 6)) * end);
+      node.querySelector("#clock").textContent = `${Math.floor(now / 60)} h ${String(Math.floor(now % 60)).padStart(2, "0")} min since the start`;
+      node.querySelectorAll(".lane").forEach((lane, i) => {
+        const r = D.race[i], merged = r.merges.filter((m) => m <= now).length;
+        lane.querySelectorAll(".cell").forEach((c, k) => { c.style.background = k < merged ? r.color : "#ececec"; });
+        lane.querySelector(`#n${i}`).textContent = merged;
+        lane.querySelector(`#c${i}`).textContent = money(r.spend[Math.min(r.spend.length - 1, Math.floor(now / D.step))]);
+        lane.querySelector(`#done${i}`).textContent = now >= r.minutes ? `finished after ${Math.round(r.minutes)} min` : "working";
+      });
+    });
+
+  add(20, `<h2 class="fade">Why the order of the prompt matters</h2><p class="sub fade">The cache reuses a prompt only up to the first character that changed.</p>
+    <div class="stack fade"><h3>Naive: a time and ticket number at the top, new on every call</h3><div class="bar"><div class="seg new" style="flex:1.1">time, ticket</div><div class="seg new" style="flex:6">repository, 100,000 tokens</div><div class="seg new" style="flex:2">conversation</div></div></div>
+    <div class="stack fade"><h3>Cache-native: whatever changes goes last</h3><div class="bar"><div class="seg hit" style="flex:6">repository, 100,000 tokens</div><div class="seg hit" style="flex:1.1">ticket</div><div class="seg hit" style="flex:1.7">conversation</div><div class="seg new" style="flex:.7">new step</div></div></div>
+    <div class="note fade" style="font-size:32px"><span style="background:#f9dbe8;padding:4px 14px;border-radius:8px">full price: ${money(D.price.input)} per million tokens</span> &nbsp; <span style="background:#d9efdc;padding:4px 14px;border-radius:8px">from cache: ${money(D.price.cached, 3)}</span></div>`,
+    (n, t) => reveal(n, t, 1.6));
+
+  const top1 = Math.max(...D.main.map((r) => r.cpmc));
+  add(18, `<h2 class="fade">Model cost per verified fix</h2><p class="sub fade">Mean of three rounds. Failed bugs are included in the cost.</p>${bars(D.main, top1)}
+    <div class="note fade">${D.main_note}</div>`, grow);
+
+  if (D.follow.length) {
+    const top2 = Math.max(...D.follow.map((r) => r.cpmc));
+    add(20, `<h2 class="fade">${D.follow_title}</h2><p class="sub fade">Follow-up runs, added after we saw the first results.</p>${bars(D.follow, top2)}<div class="note fade">${D.follow_note}</div>`, grow);
+  }
+  add(15, `<h2 class="fade">What we learned</h2><ul style="margin-top:44px;padding-left:44px">${D.lessons.map((x) => `<li class="fade">${x}</li>`).join("")}</ul><div class="note fade">${D.caveat}</div>`,
+    (n, t) => reveal(n, t, 1.7));
+
+  window.total = scenes.reduce((a, s) => a + s.seconds, 0);
+  window.render = (t) => {
+    let from = 0;
+    for (const s of scenes) {
+      const x = t - from, on = x >= 0 && x < s.seconds;
+      s.node.style.opacity = on ? ease(x / 0.4) * ease((s.seconds - x) / 0.4) : 0;
+      if (on) s.step(s.node, x);
+      from += s.seconds;
+    }
+  };
+</script>

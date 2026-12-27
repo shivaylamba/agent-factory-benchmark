@@ -1,0 +1,168 @@
+diff --git a/lib/sqlalchemy/testing/requirements.py b/lib/sqlalchemy/testing/requirements.py
+index 9280cd1a588803e4a2b04b50163b29af7ab3adfc..68d42968c37760a00e7733fdc752dab0be5559d9 100644
+--- a/lib/sqlalchemy/testing/requirements.py
++++ b/lib/sqlalchemy/testing/requirements.py
+@@ -1271,6 +1271,11 @@ class SuiteRequirements(Requirements):
+         to represent very large values."""
+         return exclusions.open()
+ 
++    @property
++    def float_cast(self):
++        """target backend supports CAST to a FLOAT type"""
++        return exclusions.open()
++
+     @property
+     def precision_numerics_many_significant_digits(self):
+         """target backend supports values with many digits on both sides,
+diff --git a/lib/sqlalchemy/testing/suite/test_types.py b/lib/sqlalchemy/testing/suite/test_types.py
+index b2b28543a04277850fda6663f977277def2ce75c..219c98fb7f409e864d91457ed5fbfd9ec76490fe 100644
+--- a/lib/sqlalchemy/testing/suite/test_types.py
++++ b/lib/sqlalchemy/testing/suite/test_types.py
+@@ -34,6 +34,7 @@ from ... import Date
+ from ... import DateTime
+ from ... import Enum
+ from ... import Float
++from ... import func
+ from ... import Integer
+ from ... import Interval
+ from ... import JSON
+@@ -1120,6 +1121,75 @@ class TrueDivTest(fixtures.TestBase):
+             1,
+         )
+ 
++    @testing.combinations(
++        ("typed", lambda divisor: divisor),
++        ("untyped_function", lambda divisor: func.nullif(divisor, 0)),
++        id_="ia",
++        argnames="wrap_divisor",
++    )
++    @testing.combinations(
++        (
++            "float",
++            "7.0",
++            "3.5",
++            Float(),
++            "2",
++            testing.requires.float_cast,
++        ),
++        ("numeric_whole_number", "1", "2.00", Numeric(10, 2), "0.5"),
++        (
++            "numeric_many_decimals",
++            "5.02797279921331664759",
++            "0.71828182845904523537",
++            Numeric(22, 20),
++            "7",
++            testing.requires.precision_numerics_many_significant_digits,
++        ),
++        (
++            "numeric_tiny_divisor",
++            "0.00000000000049382716",
++            "0.00000000000012345679",
++            Numeric(38, 20),
++            "4",
++        ),
++        (
++            "numeric_38_digit_divisor",
++            "30000000000000000000000000000000000000",
++            "10000000000000000000000000000000000000",
++            Numeric(38, 0),
++            "3",
++        ),
++        id_="iaaaa",
++        argnames="left, right, type_, expected",
++    )
++    def test_truediv_divisor(
++        self, connection, wrap_divisor, left, right, type_, expected
++    ):
++        """test #13631
++
++        each pair of operands is divided with the divisor's type visible to
++        SQLAlchemy ("typed") and hidden behind a function of unknown type
++        ("untyped_function").  The operand pairs each rule out an approach
++        to forcing true division that loses precision on some backend:
++
++        * float - a bare CAST(x AS NUMERIC) truncates 3.5 on SQL Server,
++          where NUMERIC means NUMERIC(18, 0)
++        * numeric_whole_number - SQLite stores 2.00 as the integer 2, so a
++          CAST to NUMERIC alone gives integer division
++        * numeric_many_decimals - CAST to FLOAT gives 7.000000000000001
++        * numeric_tiny_divisor - on SQL Server, multiplying a
++          NUMERIC(38, 20) by 1.0 reduces the scale and rounds the divisor
++        * numeric_38_digit_divisor - on SQL Server, multiplying a
++          NUMERIC(38, 0) by 1.0 overflows
++
++        """
++        expr = cast(literal_column(left), type_) / wrap_divisor(
++            cast(literal_column(right), type_)
++        )
++        result = connection.scalar(select(expr))
++
++        eq_(decimal.Decimal(str(result)), decimal.Decimal(expected))
++
+ 
+ class NumericTest(_LiteralRoundTripFixture, fixtures.TestBase):
+     __backend__ = True
+diff --git a/test/dialect/mssql/test_compiler.py b/test/dialect/mssql/test_compiler.py
+index b2a7a5a2eeccc228587976401bc633037f88bae0..21626fa5e3fbe92581acec3c35778b77dda67bf4 100644
+--- a/test/dialect/mssql/test_compiler.py
++++ b/test/dialect/mssql/test_compiler.py
+@@ -4,6 +4,7 @@ from sqlalchemy import Computed
+ from sqlalchemy import delete
+ from sqlalchemy import exc
+ from sqlalchemy import extract
++from sqlalchemy import Float
+ from sqlalchemy import func
+ from sqlalchemy import Identity
+ from sqlalchemy import Index
+@@ -121,6 +122,30 @@ class CompileTest(fixtures.TestBase, AssertsCompiledSQL):
+             "Latin1_General_CS_AS_KS_WS_CI ASC",
+         )
+ 
++    @testing.combinations(
++        (
++            lambda t: t.c.f / t.c.f,
++            "SELECT t.f / (t.f + 0.0) AS anon_1 FROM t",
++        ),
++        (
++            lambda t: t.c.i / t.c.i,
++            "SELECT t.i / (t.i + 0.0) AS anon_1 FROM t",
++        ),
++        (
++            lambda t: t.c.i / literal(5),
++            "SELECT t.i / (:param_1 + 0.0) AS anon_1 FROM t",
++        ),
++        (
++            lambda t: t.c.f / func.nullif(t.c.f, 0),
++            "SELECT t.f / (nullif(t.f, :nullif_1) + 0.0) AS anon_1 FROM t",
++        ),
++    )
++    def test_truediv(self, fn, expected):
++        """test #13631"""
++
++        t = table("t", column("i", Integer), column("f", Float))
++        self.assert_compile(select(fn(t)), expected)
++
+     @testing.fixture
+     def column_expression_fixture(self):
+         class MyString(TypeEngine):
+diff --git a/test/requirements.py b/test/requirements.py
+index 613c1d3a4ade43a7deb87c70fff1e2c8fa608dac..4f8dc0b1dc8da0abef5c07be12947b2abec2b7be 100644
+--- a/test/requirements.py
++++ b/test/requirements.py
+@@ -1602,6 +1602,16 @@ class DefaultRequirements(SuiteRequirements):
+         # NOTE: this exclusion isn't used in current tests.
+         return exclusions.open()
+ 
++    @property
++    def float_cast(self):
++        """target backend supports CAST to a FLOAT type"""
++
++        return skip_if(
++            lambda config: against(config, ["mysql", "mariadb"])
++            and not config.db.dialect._support_float_cast,
++            "MySQL < 8.0.17 / MariaDB < 10.4.5 can't CAST to FLOAT",
++        )
++
+     @property
+     def precision_numerics_many_significant_digits(self):
+         """target backend supports values with many digits on both sides,

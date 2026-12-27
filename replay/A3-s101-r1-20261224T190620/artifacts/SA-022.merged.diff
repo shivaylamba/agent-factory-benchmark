@@ -1,0 +1,96 @@
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index c3d4d61..e91f132 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -219,6 +219,32 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         self.engine.logger.debug(message, *arg, **kw)
+ 
++    def _log_statement_parameters(
++        self,
++        stats: str,
++        parameters: Optional[_AnyExecuteParams],
++        ismulti: bool,
++    ) -> None:
++        """Log the parameters for a statement, honoring ``hide_parameters``
++        and truncating long values.
++
++        """
++        if not self.engine.hide_parameters:
++            self._log_info(
++                "[%s] %r",
++                stats,
++                sql_util._repr_params(
++                    parameters,
++                    batches=10,
++                    ismulti=ismulti,
++                ),
++            )
++        else:
++            self._log_info(
++                "[%s] [SQL parameters hidden due to hide_parameters=True]",
++                stats,
++            )
++
+     @property
+     def _schema_translate_map(self) -> Optional[SchemaTranslateMapType]:
+         schema_translate_map: Optional[SchemaTranslateMapType] = (
+@@ -1905,22 +1931,9 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+                 stats = context._get_cache_stats()
+ 
+-                if not self.engine.hide_parameters:
+-                    self._log_info(
+-                        "[%s] %r",
+-                        stats,
+-                        sql_util._repr_params(
+-                            effective_parameters,
+-                            batches=10,
+-                            ismulti=context.executemany,
+-                        ),
+-                    )
+-                else:
+-                    self._log_info(
+-                        "[%s] [SQL parameters hidden due to "
+-                        "hide_parameters=True]",
+-                        stats,
+-                    )
++                self._log_statement_parameters(
++                    stats, effective_parameters, context.executemany
++                )
+             if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                 effective_parameters = cast(
+                     "_CoreMultiExecuteParams", effective_parameters
+@@ -2092,22 +2105,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+                     else:
+                         stats = f"insertmanyvalues{imv_stats}"
+ 
+-                    if not self.engine.hide_parameters:
+-                        self._log_info(
+-                            "[%s] %r",
+-                            stats,
+-                            sql_util._repr_params(
+-                                sub_params,
+-                                batches=10,
+-                                ismulti=False,
+-                            ),
+-                        )
+-                    else:
+-                        self._log_info(
+-                            "[%s] [SQL parameters hidden due to "
+-                            "hide_parameters=True]",
+-                            stats,
+-                        )
++                    self._log_statement_parameters(stats, sub_params, False)
+ 
+                 for fn in do_execute_dispatch:
+                     if fn(
+@@ -2188,7 +2186,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+             if self._echo:
+                 self._log_info(statement)
+-                self._log_info("[raw sql] %r", parameters)
++                self._log_statement_parameters("raw sql", parameters, False)
+ 
+             for fn in (
+                 ()

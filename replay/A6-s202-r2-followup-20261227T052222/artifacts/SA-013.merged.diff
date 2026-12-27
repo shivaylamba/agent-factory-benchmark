@@ -1,0 +1,32 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index b7eb2d0..299d50d 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5020,11 +5020,14 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+     def _fk_regex_pattern(self):
+         # optionally quoted token
+         qtoken = r'(?:"(?:[^"]|"")+"|[\w]+?)'
++        # PERIOD keyword preceding a column in a temporal foreign key
++        # (PostgreSQL 18 and above)
++        period = r"(?:PERIOD\s+)?"
+ 
+         # https://www.postgresql.org/docs/current/static/sql-createtable.html
+         return re.compile(
+             r"FOREIGN KEY \((.*?)\) "
+-            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{qtoken}(?: *, *)?)+)\)"  # noqa: E501
++            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{period}{qtoken}(?: *, *)?)+)\)"  # noqa: E501
+             r"[\s]?(MATCH (FULL|PARTIAL|SIMPLE)+)?"
+             r"[\s]?(?:ON (UPDATE|DELETE) "
+             r"(CASCADE|RESTRICT|NO ACTION|"
+@@ -5056,6 +5059,11 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             initially,
+         ) = m
+ 
++        # temporal foreign keys (PostgreSQL 18+) prefix the period column
++        # with the PERIOD keyword; reflect it as an ordinary column
++        constrained_columns = re.sub(r"\bPERIOD\s+", "", constrained_columns)
++        referred_columns = re.sub(r"\bPERIOD\s+", "", referred_columns)
++
+         onupdate = (
+             upddelval1
+             if upddelkey1 == "UPDATE"

@@ -1,0 +1,23 @@
+{
+  "why_chosen": "SQLAlchemy was evaluated first and met every selection criterion, so no other candidate was measured: MIT license, about 255,000 lines under lib, a test suite that runs offline on SQLite in about 2 minutes, a single pinned dependency set, and detailed changelog entries that suit neutral ticket texts. 111 fixes after the base commit had tests that run offline; 43 were validated at the shared base commit; 34 were kept after manual review.",
+  "why_this_base_commit": "It is recent, to lower the chance that the models saw the fixes in training, and it still leaves four months of later fixes to draw tickets from. Exposure cannot be ruled out.",
+  "name": "sqlalchemy",
+  "url": "https://github.com/sqlalchemy/sqlalchemy.git",
+  "commit": "16d00eca61cfc690b2709642f4a2656fb6424875",
+  "license": "MIT",
+  "license_file": "LICENSE",
+  "source_files": 217,
+  "source_lines": 226688,
+  "source_lines_nonblank": 181135,
+  "line_count_method": "physical lines of files matched by repo.include_globs minus exclude_globs",
+  "suite_passed": [
+    25981,
+    25981,
+    25981
+  ],
+  "suite_seconds": [
+    122,
+    116,
+    224
+  ]
+}

@@ -1,0 +1,31 @@
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 26563b3..8809d6b 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -445,13 +445,21 @@ class URL(NamedTuple):
+         new_keys: Dict[str, Union[str, List[str]]] = {}
+ 
+         for key, value in key_value_pairs:
++            if isinstance(value, str):
++                values: List[str] = [value]
++            elif isinstance(value, collections_abc.Sequence):
++                values = list(value)
++            else:
++                # non-string, non-sequence value; pass it through so that
++                # _str_dict() raises the appropriate TypeError
++                values = [cast(str, value)]
++
+             if key in new_keys:
+-                new_keys[key] = util.to_list(new_keys[key])
+-                cast("List[str]", new_keys[key]).append(cast(str, value))
++                new_keys[key] = util.to_list(new_keys[key]) + values
++            elif isinstance(value, str):
++                new_keys[key] = value
+             else:
+-                new_keys[key] = (
+-                    list(value) if isinstance(value, (list, tuple)) else value
+-                )
++                new_keys[key] = values
+ 
+         new_query: Mapping[str, Union[str, Sequence[str]]]
+         if append:

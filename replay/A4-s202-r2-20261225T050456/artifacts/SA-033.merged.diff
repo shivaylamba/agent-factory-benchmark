@@ -1,0 +1,20 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/pymysql.py b/lib/sqlalchemy/dialects/mysql/pymysql.py
+index 6e41352..d5e11c9 100644
+--- a/lib/sqlalchemy/dialects/mysql/pymysql.py
++++ b/lib/sqlalchemy/dialects/mysql/pymysql.py
+@@ -171,6 +171,15 @@ class MySQLDialect_pymysql(MySQLDialect_mysqldb):
+     ) -> bool:
+         if super().is_disconnect(e, connection, cursor):
+             return True
++        elif isinstance(e, self.loaded_dbapi.InternalError) and (
++            # pymysql raises InternalError with this message when the
++            # server, or an intervening proxy such as MySQL Router, has
++            # reset the connection; the connection is no longer usable.
++            # Match on the stable prefix only, as the "got X expected Y"
++            # numbers vary.
++            "packet sequence number wrong" in str(e).lower()
++        ):
++            return True
+         elif isinstance(e, self.loaded_dbapi.Error):
+             str_e = str(e).lower()
+             return (

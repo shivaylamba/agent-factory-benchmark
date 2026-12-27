@@ -1,0 +1,53 @@
+diff --git a/lib/sqlalchemy/orm/strategy_options.py b/lib/sqlalchemy/orm/strategy_options.py
+index 60354e6..b456f1a 100644
+--- a/lib/sqlalchemy/orm/strategy_options.py
++++ b/lib/sqlalchemy/orm/strategy_options.py
+@@ -2059,7 +2059,9 @@ class _AttributeStrategyLoad(_LoadElement):
+ 
+         return k2._apply_params_to_element(k1, and_(*self._extra_criteria))
+ 
+-    def _set_of_type_info(self, context, current_path):
++    def _set_of_type_info(
++        self, context, current_path, reconciled_lead_entity=None
++    ):
+         assert self._path_with_polymorphic_path
+ 
+         pwpi = self._of_type
+@@ -2074,6 +2076,10 @@ class _AttributeStrategyLoad(_LoadElement):
+                 )
+             )
+         start_path = self._path_with_polymorphic_path
++        if reconciled_lead_entity:
++            start_path = PathRegistry.coerce(
++                (reconciled_lead_entity,) + start_path.path[1:]
++            )
+         if current_path:
+             new_path = self._adjust_effective_path_for_current_path(
+                 start_path, current_path
+@@ -2113,7 +2119,9 @@ class _AttributeStrategyLoad(_LoadElement):
+         if self._of_type:
+             # apply additional with_polymorphic alias that may have been
+             # generated.  this has to happen even if this is a defaultload
+-            self._set_of_type_info(compile_state.attributes, current_path)
++            self._set_of_type_info(
++                compile_state.attributes, current_path, reconciled_lead_entity
++            )
+ 
+         # omit setting loader attributes for a "defaultload" type of option
+         if not self.strategy and not self.local_opts:
+@@ -2127,6 +2135,15 @@ class _AttributeStrategyLoad(_LoadElement):
+         else:
+             effective_path = self.path
+ 
++        # the path may have been generated from a cached statement whose
++        # lead entity is an equivalent but not identical AliasedInsp as the
++        # one in the current statement.  reconcile the lead entity so that
++        # the path matches the current statement's entities.
++        if reconciled_lead_entity:
++            effective_path = PathRegistry.coerce(
++                (reconciled_lead_entity,) + effective_path.path[1:]
++            )
++
+         if current_path:
+             assert effective_path is not None
+             effective_path = self._adjust_effective_path_for_current_path(

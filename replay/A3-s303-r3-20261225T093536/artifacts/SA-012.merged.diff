@@ -1,0 +1,45 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/asyncpg.py b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+index 24b04a8..d92d073 100644
+--- a/lib/sqlalchemy/dialects/postgresql/asyncpg.py
++++ b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+@@ -893,6 +893,10 @@ class AsyncAdapt_asyncpg_connection(
+             )
+             await self._transaction.start()
+         except Exception as error:
++            # the transaction failed to start; don't retain a reference
++            # to it, so that a subsequent rollback() doesn't attempt to
++            # roll back a transaction that never began.
++            self._transaction = None
+             self._handle_exception(error)
+ 
+     async def _call_and_discard(self, fn: Callable[[], Awaitable[Any]]):
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 847411f..fde9c94 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -1258,11 +1258,22 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         """
+ 
+         if self._transaction:
+-            self._transaction.close()
+-            skip_reset = True
++            try:
++                self._transaction.close()
++                skip_reset = True
++            except BaseException:
++                # the transaction failed to roll back; the DBAPI
++                # connection is still checked out.  Return it to the
++                # pool so that the pool performs its usual reset,
++                # then re-raise the original exception.
++                skip_reset = False
++                raise
++            finally:
++                self._close_dbapi_connection(skip_reset)
+         else:
+-            skip_reset = False
++            self._close_dbapi_connection(False)
+ 
++    def _close_dbapi_connection(self, skip_reset: bool) -> None:
+         if self._dbapi_connection is not None:
+             conn = self._dbapi_connection
+ 

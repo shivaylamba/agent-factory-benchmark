@@ -1,0 +1,25 @@
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..634b2ff 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2087,6 +2087,20 @@ class MSSQLCompiler(compiler.SQLCompiler):
+     def visit_pow_func(self, fn, **kw):
+         return f"POWER{self.function_argspec(fn)}"
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        # SQL Server's "/" operator performs integer division when both
++        # operands are integers.  The generic implementation promotes the
++        # divisor using a CAST to NUMERIC, however NUMERIC without a scale
++        # is scale zero on SQL Server, which truncates the fractional part
++        # of the divisor.  Instead, promote the divisor using an implicit
++        # cast to a decimal value, which preserves its fractional part
++        # regardless of its type.
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def visit_concat_op_expression_clauselist(
+         self, clauselist, operator, **kw
+     ):

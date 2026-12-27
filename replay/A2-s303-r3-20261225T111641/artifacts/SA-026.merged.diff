@@ -1,0 +1,31 @@
+diff --git a/doc/build/changelog/unreleased_21/SA-026.rst b/doc/build/changelog/unreleased_21/SA-026.rst
+new file mode 100644
+index 0000000..c7f5186
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/SA-026.rst
+@@ -0,0 +1,10 @@
++.. change::
++    :tags: bug, engine
++    :tickets: SA-026
++
++    Fixed :meth:`_engine.URL.difference_update_query` so that it works with
++    any iterable of query string names, including single-use iterables such
++    as generators and ``map``/``filter`` objects.  Previously, the given
++    iterable was consumed while checking for an intersection with the
++    existing query string, so that the subsequent removal step saw an
++    exhausted iterable and the URL was returned unchanged.
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 5c45614..9551ecd 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -565,7 +565,9 @@ class URL(NamedTuple):
+ 
+         """
+ 
+-        if not set(names).intersection(self.query):
++        names = set(names)
++
++        if not names.intersection(self.query):
+             return self
+ 
+         return URL(

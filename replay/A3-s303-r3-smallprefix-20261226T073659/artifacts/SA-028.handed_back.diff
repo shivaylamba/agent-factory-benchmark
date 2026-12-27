@@ -1,0 +1,13 @@
+diff --git a/lib/sqlalchemy/orm/loading.py b/lib/sqlalchemy/orm/loading.py
+index ef25362..bdf5f3f 100644
+--- a/lib/sqlalchemy/orm/loading.py
++++ b/lib/sqlalchemy/orm/loading.py
+@@ -999,7 +999,7 @@ def _instance_processor(
+             version_id_getter = None
+ 
+     if not refresh_state and _polymorphic_from is not None:
+-        key = ("loader", path.path)
++        key = ("loader", path.natural_path)
+ 
+         if key in context.attributes and context.attributes[key].strategy == (
+             ("selectinload_polymorphic", True),

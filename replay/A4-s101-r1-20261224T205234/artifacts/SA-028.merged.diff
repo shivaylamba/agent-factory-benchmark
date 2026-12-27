@@ -1,0 +1,45 @@
+diff --git a/lib/sqlalchemy/orm/loading.py b/lib/sqlalchemy/orm/loading.py
+index ef25362..2d173fd 100644
+--- a/lib/sqlalchemy/orm/loading.py
++++ b/lib/sqlalchemy/orm/loading.py
+@@ -1297,16 +1297,37 @@ def _load_subclass_via_in(
+             if not states:
+                 return
+ 
+-        orig_query = context.query
+-
+         if path.parent:
+             enable_opt_lcl = enable_opt._prepend_path(path)
+             disable_opt_lcl = disable_opt._prepend_path(path)
+         else:
+             enable_opt_lcl = enable_opt
+             disable_opt_lcl = disable_opt
++
++        # the loader options need to come from the cached statement so that
++        # the AliasedInsp and other entity objects in their paths line up
++        # with the entities in the cached query, as is done in
++        # _SelectInLoader._load_for_path.  the uncached version of each
++        # option is used to update any "extra_criteria" with the bound
++        # parameters of the statement currently being executed.
++        orig_query = context.compile_state.select_statement
++        if orig_query is context.user_passed_query:
++            new_options = orig_query._with_options
++        else:
++            cached_options = orig_query._with_options
++            uncached_options = context.user_passed_query._with_options
++
++            new_options = [
++                orig_opt._adapt_cached_option_to_uncached_option(
++                    context, uncached_opt
++                )
++                for orig_opt, uncached_opt in zip(
++                    cached_options, uncached_options
++                )
++            ]
++
+         options = (
+-            (enable_opt_lcl,) + orig_query._with_options + (disable_opt_lcl,)
++            (enable_opt_lcl,) + tuple(new_options) + (disable_opt_lcl,)
+         )
+ 
+         q2 = q.options(*options)

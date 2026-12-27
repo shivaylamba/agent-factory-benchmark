@@ -1,0 +1,170 @@
+api:
+  base_url: https://api.tokenfactory.nebius.com/v1
+  api_key_env: NEBIUS_API_KEY
+  timeout_s: 600.0
+  max_retries: 6
+  max_in_flight_per_model: 8
+  use_prompt_cache_key: false
+  boss_prompt_cache_key: false
+models:
+  boss: zai-org/GLM-5.4
+  boss_alternates:
+  - moonshotai/Kimi-K3.1-Pro
+  builder: deepseek-ai/DeepSeek-V4.1-Flash-1017
+  builder_alternates:
+  - zai-org/GLM-5.3-Flash
+  - reflection/beam
+  lesson: deepseek-ai/DeepSeek-V4.1-Flash-1017
+  temperature: 0.2
+  max_output_tokens: 16000
+pricing:
+  source: https://tokenfactory.nebius.com/api/public/models_info
+  snapshot_date: '2026-12-24'
+  models:
+    zai-org/GLM-5.4:
+      input: 1.4
+      cached_input: 0.26
+      output: 4.4
+      context: 1048576
+      cached_price_missing: false
+    moonshotai/Kimi-K3.1-Pro:
+      input: 2.0
+      cached_input: 0.2
+      output: 10.0
+      context: 1048576
+      cached_price_missing: false
+    deepseek-ai/DeepSeek-V4.1-Flash-1017:
+      input: 0.3
+      cached_input: 0.006
+      output: 1.2
+      context: 1048576
+      cached_price_missing: false
+    zai-org/GLM-5.3-Flash:
+      input: 0.15
+      cached_input: 0.03
+      output: 0.5
+      context: 1048576
+      cached_price_missing: false
+    reflection/beam:
+      input: 0.25
+      cached_input: 0.05
+      output: 1.0
+      context: 1048576
+      cached_price_missing: false
+repo:
+  name: sqlalchemy
+  url: https://github.com/sqlalchemy/sqlalchemy.git
+  commit: 16d00eca61cfc690b2709642f4a2656fb6424875
+  history_until: ee6b3f96209770b7f491e0d87604255829d666c9
+  license: MIT
+  include_globs:
+  - lib/**/*.py
+  - lib/**/*.pyi
+  exclude_globs:
+  - lib/sqlalchemy/testing/**
+  - '**/vendor/**'
+  - '**/_vendor/**'
+  - '**/generated/**'
+  - '**/*.lock'
+  test_globs:
+  - test/**
+  - lib/sqlalchemy/testing/**
+  generated_class_suffix: _[a-z]+\+[a-z]+_[0-9_]+(?=::|$)
+  runnable_test_globs:
+  - test/**/test_*.py
+  protected_globs:
+  - pyproject.toml
+  - setup.cfg
+  - setup.py
+  - tox.ini
+  - noxfile.py
+  - MANIFEST.in
+  - .github/**
+  - tools/**
+  - '**/conftest.py'
+prefix:
+  builder_budget_tokens: 100000
+  boss_budget_tokens: 880000
+  boss_strip_docs: true
+  core_fraction: 0.3
+  history_budget_tokens: 200000
+  context_safety_margin: 0.05
+  chars_per_token: 4.6
+cache:
+  warmup: true
+  staggered_builder_start: true
+  keepalive_enabled: false
+  keepalive_interval_s: 180.0
+  hit_threshold: 0.8
+factory:
+  builders: 4
+  builder_sweep:
+  - 1
+  - 2
+  - 4
+  - 8
+  max_turns_per_attempt: 40
+  max_strikes: 3
+  max_conflict_restarts: 3
+  tool_output_max_chars: 20000
+  boss_review_after_strikes: 2
+  backlog_plan_max_tokens: 48000
+  submission_review_max_tokens: 48000
+  repo_map_max_tokens: 6000
+  large_boss_in_flight: 2
+gate:
+  test_timeout_s: 900.0
+  flaky_reruns: 2
+  docker_image: cnf-target:latest
+  network: none
+  memory: 6g
+  cpus: 4
+  cpu_slots: 6
+  builder_test_cpus: 1
+  builder_test_memory: 2g
+  copy_paths:
+  - lib
+  - test
+  - examples
+  - setup.cfg
+  - pyproject.toml
+  pytest_args:
+  - --override-ini=addopts=
+  - --tb=short
+  - -pno:cacheprovider
+  - -pwarnings
+  - -plogging
+  - --strict-markers
+  - -mnot memory_intensive and not mypy and not timing_intensive and not gc_intensive
+  - --ignore=test/aaa_profiling
+  - --ignore=test/typing
+benchmark:
+  architectures:
+  - A1
+  - A3
+  - A2
+  - A4
+  repeats: 3
+  seeds:
+  - 101
+  - 202
+  - 303
+  interleave: true
+  mode: sequential
+  tickets_manifest: bench/tickets/manifest.jsonl
+  pilot_tickets:
+  - SA-001
+  - SA-007
+  - SA-018
+  - SA-032
+budget:
+  max_usd_per_run: 35.0
+  max_usd_total: 400.0
+  max_usd_per_ticket: 6.0
+  max_prompt_tokens_per_run: 400000000
+  warn_at_fraction: 0.8
+  spend_file: bench/spend.jsonl
+ledger:
+  dir: runs
+  sqlite: true
+  transcripts: false

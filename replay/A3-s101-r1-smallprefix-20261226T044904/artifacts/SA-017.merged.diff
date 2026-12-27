@@ -1,0 +1,33 @@
+diff --git a/doc/build/changelog/unreleased_21/SA-017.rst b/doc/build/changelog/unreleased_21/SA-017.rst
+new file mode 100644
+index 0000000..d1cb315
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/SA-017.rst
+@@ -0,0 +1,11 @@
++.. change::
++    :tags: bug, mysql
++
++    Fixed DDL rendering of :class:`.mysql.ENUM` and :class:`.mysql.SET` values
++    that contain backslashes.  Such backslashes are now doubled when the
++    server's ``sql_mode`` allows backslash escapes, matching how other string
++    literals are rendered for this dialect, so that a value such as ``b\``
++    no longer escapes the closing quote of the generated ``CREATE TABLE``
++    statement.  When the server runs with ``NO_BACKSLASH_ESCAPES``, the values
++    are rendered unchanged.  The handling of single quotes and percent signs
++    in these values is unaffected.
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index df58362..eb758b1 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2686,7 +2686,10 @@ class MySQLTypeCompiler(
+         for e in enumerated_values:
+             if self.dialect.identifier_preparer._double_percents:
+                 e = e.replace("%", "%%")
+-            quoted_enums.append("'%s'" % e.replace("'", "''"))
++            e = e.replace("'", "''")
++            if self.dialect._backslash_escapes:
++                e = e.replace("\\", "\\\\")
++            quoted_enums.append("'%s'" % e)
+         return self._extend_string(
+             type_, {}, "%s(%s)" % (name, ",".join(quoted_enums))
+         )

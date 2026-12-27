@@ -1,0 +1,31 @@
+diff --git a/doc/build/changelog/unreleased_21/pymysql_packet_sequence.rst b/doc/build/changelog/unreleased_21/pymysql_packet_sequence.rst
+new file mode 100644
+index 0000000..8662210
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/pymysql_packet_sequence.rst
+@@ -0,0 +1,10 @@
++.. change::
++    :tags: bug, mysql, pymysql
++
++    Added the PyMySQL error message "Packet sequence number wrong" to the
++    disconnect detection for the ``pymysql`` dialect, as well as the
++    ``aiomysql`` and ``asyncmy`` dialects which build upon it.  This error is
++    commonly raised when a server or proxy such as MySQL Router sends an error
++    to an idle pooled connection; the connection is now invalidated and
++    replaced, including when the pool "pre ping" feature is in use.  The
++    ``mysqldb`` dialect does not treat this message as a disconnect.
+diff --git a/lib/sqlalchemy/dialects/mysql/pymysql.py b/lib/sqlalchemy/dialects/mysql/pymysql.py
+index 6e41352..871d1d7 100644
+--- a/lib/sqlalchemy/dialects/mysql/pymysql.py
++++ b/lib/sqlalchemy/dialects/mysql/pymysql.py
+@@ -174,7 +174,9 @@ class MySQLDialect_pymysql(MySQLDialect_mysqldb):
+         elif isinstance(e, self.loaded_dbapi.Error):
+             str_e = str(e).lower()
+             return (
+-                "already closed" in str_e or "connection was killed" in str_e
++                "already closed" in str_e
++                or "connection was killed" in str_e
++                or "packet sequence number wrong" in str_e
+             )
+         else:
+             return False

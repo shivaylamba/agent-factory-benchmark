@@ -1,0 +1,18 @@
+diff --git a/lib/sqlalchemy/orm/context.py b/lib/sqlalchemy/orm/context.py
+index ab6b7b3..4975006 100644
+--- a/lib/sqlalchemy/orm/context.py
++++ b/lib/sqlalchemy/orm/context.py
+@@ -1025,6 +1025,13 @@ class FromStatement(GroupedElement, Generative, TypedReturnsRows[Unpack[_Ts]]):
+ 
+         """
+ 
++        if compiler._collect_params:
++            # the FromStatement is the outermost statement; collect its
++            # params() here so that they take precedence over any params()
++            # set on the inner statement.  when the compiled cache is in
++            # use, these values are instead present in the cache key.
++            compiler._add_to_params(self)
++
+         compile_state = self._compile_state_factory(self, compiler, **kw)
+ 
+         toplevel = not compiler.stack

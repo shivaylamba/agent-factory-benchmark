@@ -1,0 +1,45 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 7da62b1..6b382e9 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6120,11 +6120,19 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        setup_joins = list(self._setup_joins)
++        for memoized in self._memoized_select_entities:
++            setup_joins.extend(memoized._setup_joins)
++
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                _from_objects(*[elem[0] for elem in setup_joins]),
++                _from_objects(
++                    *[elem[2] for elem in setup_joins if elem[2] is not None]
++                ),
++                self._from_obj,
+             )
+         )
+ 
+@@ -6138,8 +6146,18 @@ class Select(
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
++
++        # the targets of _setup_joins are already represented in the
++        # statement via _setup_joins; if a replacement traversal turns one
++        # of them into a Join, it must not also be added to _from_obj, as
++        # it would then be rendered a second time.
++        setup_join_targets = {elem[0] for elem in setup_joins}
+         add_froms = (
+-            {f for f in new_froms.values() if isinstance(f, Join)}
++            {
++                f
++                for orig, f in new_froms.items()
++                if isinstance(f, Join) and orig not in setup_join_targets
++            }
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
+         )

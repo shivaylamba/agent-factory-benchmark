@@ -1,0 +1,217 @@
+diff --git a/lib/sqlalchemy/testing/suite/test_types.py b/lib/sqlalchemy/testing/suite/test_types.py
+index ec11f10f31f0b8e523665b57b81e8b096dd2ce63..d6c8f04f11dadf797c84bf38c6d408df989af2ae 100644
+--- a/lib/sqlalchemy/testing/suite/test_types.py
++++ b/lib/sqlalchemy/testing/suite/test_types.py
+@@ -47,6 +47,7 @@ from ... import select
+ from ... import String
+ from ... import testing
+ from ... import Text
++from ... import text
+ from ... import Time
+ from ... import TIMESTAMP
+ from ... import type_coerce
+@@ -57,6 +58,7 @@ from ... import UUID
+ from ... import Uuid
+ from ...orm import declarative_base
+ from ...orm import Session
++from ...sql import column
+ from ...sql import sqltypes
+ from ...sql.sqltypes import LargeBinary
+ from ...sql.sqltypes import PickleType
+@@ -1761,6 +1763,105 @@ class JSONTest(fixtures.TablesTest):
+             # make sure we get a row even if value is None
+             eq_(row, (compare_value,))
+ 
++    @testing.combinations(
++        ("string", ("value1", "value2", "value3", "value4")),
++        ("integer", (5, 10, 15, 20)),
++        ("boolean", (True, False, False, True)),
++        ("json", ({"a": 1}, {"b": 2}, {"c": 3}, {"d": 4})),
++        argnames="datatype, values",
++    )
++    @testing.variation("json_access", ["getitem", "array_index", "path"])
++    @testing.variation("clause", ["columns", "where"])
++    @testing.variation("render", ["cached", "literal_binds"])
++    def test_index_distinct_per_statement(
++        self,
++        connection,
++        datatype,
++        values,
++        json_access: Variation,
++        clause: Variation,
++        render: Variation,
++    ):
++        """statements that differ only in their JSON index or path share
++        the same cache key; ensure each one uses its own index or path
++        when compiled from the cache, as well as when rendered with
++        literal_binds.  Several statements are run in sequence so that
++        the cache is exercised past its first use.  #13829
++
++        """
++        data_table = self.tables.data_table
++
++        if datatype == "json" and clause.where:
++            config.skip_test("JSON elements can't be compared portably")
++
++        if json_access.getitem:
++            indexes = [f"key{i}" for i in range(1, len(values) + 1)]
++            data_element = dict(zip(indexes, values))
++        elif json_access.array_index:
++            if not requirements.json_array_indexes.enabled:
++                config.skip_test("json_array_indexes not supported")
++            data_element = list(values)
++            indexes = list(range(len(values)))
++        elif json_access.path:
++            data_element = {"key1": {"key2": list(values)}}
++            indexes = [("key1", "key2", i) for i in range(len(values))]
++        else:
++            json_access.fail()
++
++        connection.execute(
++            data_table.insert(), {"name": "r1", "data": data_element}
++        )
++
++        # ensure statements are cached regardless of how the test engine
++        # is configured
++        connection = connection.execution_options(compiled_cache={})
++
++        def run(stmt):
++            if render.cached:
++                return connection.execute(stmt).all()
++            elif render.literal_binds:
++                literal_sql = str(
++                    stmt.compile(
++                        connection, compile_kwargs={"literal_binds": True}
++                    )
++                )
++                return connection.execute(
++                    text(literal_sql).columns(
++                        *[
++                            column(col.name, col.type)
++                            for col in stmt.selected_columns
++                        ]
++                    )
++                ).all()
++            else:
++                render.fail()
++
++        results = []
++        for index in indexes:
++            expr = data_table.c.data[index]
++            if datatype != "json":
++                expr = getattr(expr, f"as_{datatype}")()
++
++            if clause.columns:
++                results.append(run(select(expr.label("value"))))
++            elif clause.where:
++                # compare each element to the same value so that the
++                # statements have the same structure; only elements equal
++                # to the first one match
++                results.append(
++                    run(select(data_table.c.name).where(expr == values[0]))
++                )
++            else:
++                clause.fail()
++
++        if clause.columns:
++            eq_(results, [[(value,)] for value in values])
++        else:
++            eq_(
++                results,
++                [[("r1",)] if value == values[0] else [] for value in values],
++            )
++
+     @testing.combinations(
+         (True,),
+         (False,),
+diff --git a/test/dialect/oracle/test_compiler.py b/test/dialect/oracle/test_compiler.py
+index 14a67dba015c54205b2939cd4a0195f42e23a5b3..7171021cb992167de055376c49300a5a52109c06 100644
+--- a/test/dialect/oracle/test_compiler.py
++++ b/test/dialect/oracle/test_compiler.py
+@@ -10,6 +10,7 @@ from sqlalchemy import Identity
+ from sqlalchemy import Index
+ from sqlalchemy import insert
+ from sqlalchemy import Integer
++from sqlalchemy import JSON
+ from sqlalchemy import literal
+ from sqlalchemy import literal_column
+ from sqlalchemy import MetaData
+@@ -1976,3 +1977,78 @@ class TableValuedFunctionTest(fixtures.TestBase, testing.AssertsCompiledSQL):
+             stmt,
+             f"SELECT 1 FROM {fn_call.name}(:{fn_call.name}_1)",
+         )
++
++
++class JSONCompileTest(fixtures.TestBase, AssertsCompiledSQL):
++    __dialect__ = oracle.OracleDialect()
++
++    @testing.fixture
++    def json_table(self):
++        return table("t", column("id", Integer), column("data", JSON))
++
++    @testing.combinations(
++        (lambda t: t.c.data["k1"], "JSON_QUERY(t.data, {path})", "'$.\"k1\"'"),
++        (lambda t: t.c.data[5], "JSON_QUERY(t.data, {path})", "'$[5]'"),
++        (
++            lambda t: t.c.data[("k1", 5, "k2")],
++            "JSON_QUERY(t.data, {path})",
++            '\'$."k1"[5]."k2"\'',
++        ),
++        (
++            lambda t: t.c.data["k1"].as_string(),
++            "JSON_VALUE(t.data, {path} "
++            "RETURNING VARCHAR2(4000) ERROR ON ERROR)",
++            "'$.\"k1\"'",
++        ),
++        (
++            lambda t: t.c.data["k1"].as_integer(),
++            "JSON_VALUE(t.data, {path} RETURNING INTEGER ERROR ON ERROR)",
++            "'$.\"k1\"'",
++        ),
++        (
++            lambda t: t.c.data["k1"].as_float(),
++            "JSON_VALUE(t.data, {path} RETURNING FLOAT ERROR ON ERROR)",
++            "'$.\"k1\"'",
++        ),
++        (
++            lambda t: t.c.data["k1"].as_numeric(10, 2),
++            "JSON_VALUE(t.data, {path} "
++            "RETURNING NUMBER(10, 2) ERROR ON ERROR)",
++            "'$.\"k1\"'",
++        ),
++        (
++            lambda t: t.c.data["k1"].as_boolean(),
++            "CASE JSON_VALUE(t.data, {path}) WHEN 'true' THEN 1 "
++            "WHEN 'false' THEN 0 ELSE CAST(JSON_VALUE(t.data, {path}) "
++            "AS NUMBER(1)) END",
++            "'$.\"k1\"'",
++        ),
++        argnames="expr, json_expr, literal_path",
++    )
++    @testing.variation("render", ["postcompile", "literal_execute", "literal"])
++    def test_json_path_is_literal_execute(
++        self, json_table, expr, json_expr, literal_path, render
++    ):
++        """test #13829"""
++        expr = resolve_lambda(expr, t=json_table)
++        stmt = select(expr.label("x")).where(json_table.c.id == 5)
++
++        if render.postcompile:
++            # path is a literal execute parameter, rendered at execution
++            # time
++            json_sql = json_expr.format(path="__[POSTCOMPILE_data_1]")
++            expected = f"SELECT {json_sql} AS x FROM t WHERE t.id = :id_1"
++            self.assert_compile(stmt, expected)
++        elif render.literal_execute:
++            # path is rendered inline at execution time; other parameters
++            # remain bound
++            json_sql = json_expr.format(path=literal_path)
++            expected = f"SELECT {json_sql} AS x FROM t WHERE t.id = :id_1"
++            self.assert_compile(stmt, expected, render_postcompile=True)
++        elif render.literal:
++            # all parameters rendered inline
++            json_sql = json_expr.format(path=literal_path)
++            expected = f"SELECT {json_sql} AS x FROM t WHERE t.id = 5"
++            self.assert_compile(stmt, expected, literal_binds=True)
++        else:
++            render.fail()

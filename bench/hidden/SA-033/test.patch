@@ -1,0 +1,39 @@
+diff --git a/test/dialect/mysql/test_dialect.py b/test/dialect/mysql/test_dialect.py
+index e69af8b54efe9243beb80b0ec8228dbc1b6793c9..4d48f9e7953bdcd2aeab2840b08cb546bebbb592 100644
+--- a/test/dialect/mysql/test_dialect.py
++++ b/test/dialect/mysql/test_dialect.py
+@@ -315,6 +315,34 @@ class DialectTest(fixtures.TestBase):
+         (None, "cONnection was kILLEd", "InternalError", "pymysql", True),
+         (None, "cONnection aLREady closed", "InternalError", "pymysql", True),
+         (None, "something broke", "InternalError", "pymysql", False),
++        (
++            None,
++            "Packet sequence number wrong - got 2 expected 1",
++            "InternalError",
++            "pymysql",
++            True,
++        ),
++        (
++            None,
++            "Packet sequence number wrong - got 2 expected 1",
++            "InternalError",
++            "aiomysql",
++            True,
++        ),
++        (
++            None,
++            "Packet sequence number wrong - got 2 expected 1",
++            "InternalError",
++            "asyncmy",
++            True,
++        ),
++        (
++            None,
++            "Packet sequence number wrong - got 2 expected 1",
++            "InternalError",
++            "mysqldb",
++            False,
++        ),
+         (1927, "Connection was killed", "OperationalError", "pymysql", True),
+         (1927, "Connection was killed", "OperationalError", "mysqldb", True),
+         (2006, "foo", "OperationalError", "mysqldb", True),

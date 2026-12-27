@@ -1,0 +1,50 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index e504751..8612171 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2686,7 +2686,10 @@ class MySQLTypeCompiler(
+         for e in enumerated_values:
+             if self.dialect.identifier_preparer._double_percents:
+                 e = e.replace("%", "%%")
+-            quoted_enums.append("'%s'" % e.replace("'", "''"))
++            e = e.replace("'", "''")
++            if self.dialect._backslash_escapes:
++                e = e.replace("\\", "\\\\")
++            quoted_enums.append("'%s'" % e)
+         return self._extend_string(
+             type_, {}, "%s(%s)" % (name, ",".join(quoted_enums))
+         )
+diff --git a/lib/sqlalchemy/dialects/mysql/reflection.py b/lib/sqlalchemy/dialects/mysql/reflection.py
+index ac9b323..bd79d53 100644
+--- a/lib/sqlalchemy/dialects/mysql/reflection.py
++++ b/lib/sqlalchemy/dialects/mysql/reflection.py
+@@ -300,7 +300,9 @@ class MySQLTableDefinitionParser:
+             if spec.get(kw, False):
+                 type_kw[kw] = spec[kw]
+         if issubclass(col_type, (ENUM, SET)):
+-            type_args = _strip_values(type_args)
++            type_args = _strip_values(
++                type_args, self.dialect._backslash_escapes
++            )
+ 
+             if issubclass(col_type, SET) and "" in type_args:
+                 type_kw["retrieve_as_bitwise"] = True
+@@ -686,13 +688,17 @@ def _re_compile(regex: str) -> re.Pattern[Any]:
+     return re.compile(regex, re.I | re.UNICODE)
+ 
+ 
+-def _strip_values(values: Sequence[str]) -> list[str]:
++def _strip_values(
++    values: Sequence[str], backslash_escapes: bool = True
++) -> list[str]:
+     "Strip reflected values quotes"
+     strip_values: list[str] = []
+     for a in values:
+         if a[0:1] == '"' or a[0:1] == "'":
+             # strip enclosing quotes and unquote interior
+             a = a[1:-1].replace(a[0] * 2, a[0])
++            if backslash_escapes:
++                a = a.replace("\\\\", "\\")
+         strip_values.append(a)
+     return strip_values
+ 

@@ -1,0 +1,42 @@
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 847411f..e42434f 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -115,6 +115,14 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+     dialect: Dialect
+     dispatch: dispatcher[ConnectionEventsTarget]
+ 
++    # class-level flag indicating that event listeners have been registered
++    # directly on the :class:`_engine.Connection` class (or a subclass).
++    # this is set by :meth:`_events.ConnectionEvents._listen` and is
++    # consulted by each :class:`_engine.Connection` instance that does not
++    # have its own instance-level flag, so that class-level listeners take
++    # effect even for connections created before the listener was added.
++    _has_events: bool = False
++
+     _sqla_logger_namespace = "sqlalchemy.engine.Connection"
+ 
+     # used by sqlalchemy.engine.util.TransactionalContext
+@@ -168,9 +176,19 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             # then don't join the dispatch of the engine; we don't
+             # want to handle any of the engine's events in that case.
+             self.dispatch = self.dispatch._join(engine.dispatch)
+-        self._has_events = _has_events or (
+-            _has_events is None and engine._has_events
+-        )
++
++        if _has_events is not None:
++            # _has_events was sent explicitly.  an explicit False means this
++            # Connection neither joins the dispatch of the engine nor
++            # consults the class-level ``_has_events`` flag.
++            self._has_events = _has_events
++        elif engine._has_events:
++            self._has_events = True
++        # else: leave the instance-level flag unset so that the class-level
++        # ``_has_events`` flag is consulted instead.  this allows listeners
++        # registered on the Connection class - including those registered
++        # after this Connection was created - to take effect, without any
++        # per-execute cost when no such listeners are present.
+ 
+         self._execution_options = engine._execution_options
+ 

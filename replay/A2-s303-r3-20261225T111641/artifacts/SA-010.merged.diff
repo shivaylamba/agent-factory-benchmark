@@ -1,0 +1,42 @@
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 49569ee..a9504d8 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -3073,14 +3073,23 @@ class SQLCompiler(Compiled):
+             self.process(element.aggregate_order_by, **kw),
+         )
+ 
+-    def visit_aggregate_strings_func(self, fn, *, use_function_name, **kw):
++    def visit_aggregate_strings_func(
++        self, fn, *, use_function_name=None, literal_execute=True, **kw
++    ):
++        if use_function_name is None:
++            raise exc.CompileError(
++                "%s dialect does not support the aggregate_strings function"
++                % self.dialect.name
++            )
++
+         # aggreagate_order_by attribute is present if visit_function
+         # gave us a Function with aggregate_orderby_inline() as the inner
+         # contents
+         order_by = getattr(fn.clauses, "aggregate_order_by", None)
+ 
+         literal_exec = dict(kw)
+-        literal_exec["literal_execute"] = True
++        if literal_execute:
++            literal_exec["literal_execute"] = True
+ 
+         # break up the function into its components so we can apply
+         # literal_execute to the second argument (the delimiter)
+@@ -6994,6 +7003,11 @@ class StrSQLCompiler(SQLCompiler):
+             binary.right._compiler_dispatch(self, **kw),
+         )
+ 
++    def visit_aggregate_strings_func(self, fn, **kw):
++        return super().visit_aggregate_strings_func(
++            fn, use_function_name=fn.name, **kw
++        )
++
+     def visit_try_cast(self, cast, **kwargs):
+         return "TRY_CAST(%s AS %s)" % (
+             cast.clause._compiler_dispatch(self, **kwargs),

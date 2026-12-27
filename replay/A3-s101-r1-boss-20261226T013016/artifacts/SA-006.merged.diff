@@ -1,0 +1,220 @@
+diff --git a/doc/build/changelog/unreleased_21/13508.rst b/doc/build/changelog/unreleased_21/13508.rst
+new file mode 100644
+index 0000000..d93eafc
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13508.rst
+@@ -0,0 +1,15 @@
++.. change::
++    :tags: feature, orm
++    :tickets: 13508
++
++    Added the :paramref:`_orm.composite.column_template` parameter to
++    :func:`_orm.composite`.  When the composite class is a dataclass, this
++    parameter provides a template, containing exactly one ``%s`` placeholder,
++    that is used to generate column names for dataclass fields that do not
++    specify an explicit column name.  This allows the same dataclass to be
++    mapped as multiple composite attributes on a single class, such as
++    ``home_address`` and ``work_address``, without requiring an explicit
++    :func:`_orm.mapped_column` for every field.  Explicit column names take
++    precedence over the template, and using the parameter with a
++    non-dataclass composite class raises :class:`.ArgumentError`.  Invalid
++    templates are rejected when :func:`_orm.composite` is called.
+diff --git a/doc/build/orm/composites.rst b/doc/build/orm/composites.rst
+index 4bd11d7..4408f1c 100644
+--- a/doc/build/orm/composites.rst
++++ b/doc/build/orm/composites.rst
+@@ -84,6 +84,41 @@ The above mapping would correspond to a CREATE TABLE statement as:
+       PRIMARY KEY (id)
+     )
+ 
++Generating Column Names from a Template
++---------------------------------------
++
++When the same dataclass is used for more than one composite attribute on a
++class, each set of columns needs a distinct name.  The
++:paramref:`_orm.composite.column_template` parameter may be used to generate
++column names from the dataclass field names, so that an explicit
++:func:`_orm.mapped_column` is not needed for every field::
++
++    @dataclasses.dataclass
++    class Address:
++        street: str
++        city: str
++
++
++    class Person(Base):
++        __tablename__ = "person"
++
++        id: Mapped[int] = mapped_column(primary_key=True)
++        home_address: Mapped[Address] = composite(
++            Address, column_template="home_%s", default=None
++        )
++        work_address: Mapped[Address] = composite(
++            Address, column_template="work_%s", default=None
++        )
++
++The above mapping generates the columns ``home_street``, ``home_city``,
++``work_street`` and ``work_city``.  The template must contain exactly one
++``%s`` placeholder.  Fields that specify an explicit column name, such as
++``composite(Address, mapped_column("shipping_country_code"),
++column_template="shipping_%s")``, keep that name and are not affected by the
++template.
++
++.. versionadded:: 2.1
++
+ 
+ Working with Mapped Composite Column Types
+ -------------------------------------------
+diff --git a/lib/sqlalchemy/orm/_orm_constructors.py b/lib/sqlalchemy/orm/_orm_constructors.py
+index 97a1d36..f49d106 100644
+--- a/lib/sqlalchemy/orm/_orm_constructors.py
++++ b/lib/sqlalchemy/orm/_orm_constructors.py
+@@ -642,6 +642,7 @@ def composite(
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
++    column_template: Optional[str] = None,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+     repr: Union[_NoArg, bool] = _NoArg.NO_ARG,  # noqa: A002
+     default: Optional[Any] = _NoArg.NO_ARG,
+@@ -667,6 +668,7 @@ def composite(
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
++    column_template: Optional[str] = None,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+     repr: Union[_NoArg, bool] = _NoArg.NO_ARG,  # noqa: A002
+     default: Optional[Any] = _NoArg.NO_ARG,
+@@ -691,6 +693,7 @@ def composite(
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
++    column_template: Optional[str] = None,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+     repr: Union[_NoArg, bool] = _NoArg.NO_ARG,  # noqa: A002
+     default: Optional[Any] = _NoArg.NO_ARG,
+@@ -716,6 +719,7 @@ def composite(
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
++    column_template: Optional[str] = None,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+     repr: Union[_NoArg, bool] = _NoArg.NO_ARG,  # noqa: A002
+     default: Optional[Any] = _NoArg.NO_ARG,
+@@ -755,6 +759,18 @@ def composite(
+       scalar attribute should be loaded when replaced, if not
+       already loaded.  See the same flag on :func:`.column_property`.
+ 
++    :param column_template: Optional string template used to generate
++      column names for dataclass fields that do not specify an explicit
++      column name.  The template must contain exactly one ``%s``
++      placeholder, which is replaced with the dataclass field name.  This
++      allows the same dataclass to be used for multiple composite
++      attributes on a single class, such as ``"home_%s"`` and
++      ``"work_%s"``.  Explicit column names supplied via
++      :func:`_orm.mapped_column` or :class:`_schema.Column` take
++      precedence over the template.
++
++      .. versionadded:: 2.1
++
+     :param return_none_on=None: A callable that will be evaluated when the
+      composite object is to be constructed, which upon returning the boolean
+      value ``True`` will instead bypass the construction and cause the
+@@ -849,6 +865,7 @@ def composite(
+         ),
+         group=group,
+         deferred=deferred,
++        column_template=column_template,
+         raiseload=raiseload,
+         comparator_factory=comparator_factory,
+         active_history=active_history,
+diff --git a/lib/sqlalchemy/orm/descriptor_props.py b/lib/sqlalchemy/orm/descriptor_props.py
+index f25c607..0d5df58 100644
+--- a/lib/sqlalchemy/orm/descriptor_props.py
++++ b/lib/sqlalchemy/orm/descriptor_props.py
+@@ -226,6 +226,7 @@ class CompositeProperty(
+         ] = _NoArg.NO_ARG,
+         attribute_options: Optional[_AttributeOptions] = None,
+         active_history: bool = False,
++        column_template: Optional[str] = None,
+         deferred: bool = False,
+         group: Optional[str] = None,
+         comparator_factory: Optional[Type[Comparator[_CC]]] = None,
+@@ -242,6 +243,17 @@ class CompositeProperty(
+             self.composite_class = _class_or_attr  # type: ignore[assignment]
+             self.attrs = attrs
+ 
++        if column_template is not None:
++            if (
++                column_template.count("%s") != 1
++                or column_template.replace("%s", "").count("%") != 0
++            ):
++                raise sa_exc.ArgumentError(
++                    f"{column_template!r} is not a valid template; "
++                    "the template must contain exactly one '%s' placeholder"
++                )
++        self.column_template = column_template
++
+         self.return_none_on = return_none_on
+         self.active_history = active_history
+         self.deferred = deferred
+@@ -298,6 +310,13 @@ class CompositeProperty(
+         has been associated with its parent mapper.
+ 
+         """
++        if self.column_template is not None and not is_dataclass(
++            self.composite_class
++        ):
++            raise sa_exc.ArgumentError(
++                "column_template is only supported when composite_class "
++                "is a dataclass"
++            )
+         self._setup_arguments_on_columns()
+ 
+     _COMPOSITE_FGET = object()
+@@ -428,6 +447,11 @@ class CompositeProperty(
+                 decl_scan, registry, cls, originating_module, key
+             )
+         else:
++            if self.column_template is not None:
++                raise sa_exc.ArgumentError(
++                    "column_template is only supported when composite_class "
++                    "is a dataclass"
++                )
+             for attr in self.attrs:
+                 if (
+                     isinstance(attr, (MappedColumn, schema.Column))
+@@ -497,17 +521,31 @@ class CompositeProperty(
+                 self.attrs += (attr,)
+ 
+             if isinstance(attr, MappedColumn):
++                if (
++                    self.column_template is not None
++                    and attr.column.name is None
++                ):
++                    column_name = self.column_template % param.name
++                else:
++                    column_name = param.name
+                 attr.declarative_scan_for_composite(
+                     decl_scan,
+                     registry,
+                     cls,
+                     originating_module,
+                     key,
+-                    param.name,
++                    column_name,
+                     param.annotation,
+                 )
+             elif isinstance(attr, schema.Column):
+-                decl_base._undefer_column_name(param.name, attr)
++                if (
++                    self.column_template is not None
++                    and attr.name is None
++                ):
++                    column_name = self.column_template % param.name
++                else:
++                    column_name = param.name
++                decl_base._undefer_column_name(column_name, attr)
+ 
+     @util.memoized_property
+     def _comparable_elements(self) -> Sequence[QueryableAttribute[Any]]:

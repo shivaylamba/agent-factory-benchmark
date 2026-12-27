@@ -1,0 +1,70 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 4c9ea56..e063abd 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6136,13 +6136,51 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        # gather all FROM elements that are part of the statement.  this
++        # includes elements that are present only in the FROM clause
++        # (e.g. select_from()), as the left side of a join, or within
++        # memoized join structures (e.g. after with_only_columns()).
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                self._from_obj,
++                _from_objects(
++                    *[
++                        elem
++                        for setup_join in self._setup_joins
++                        for elem in (setup_join[0], setup_join[2])
++                        if elem is not None
++                    ]
++                ),
+             )
+         )
++        for memoized in self._memoized_select_entities:
++            all_the_froms.update(_from_objects(*memoized._raw_columns))
++            all_the_froms.update(
++                _from_objects(
++                    *[
++                        elem
++                        for setup_join in memoized._setup_joins
++                        for elem in (setup_join[0], setup_join[2])
++                        if elem is not None
++                    ]
++                )
++            )
++
++        # elements that are present only as the target of a join don't need
++        # to be added to _from_obj when they are replaced by a Join, as the
++        # new Join is already referenced by _setup_joins
++        join_targets = {
++            elem[0]
++            for elem in itertools.chain(
++                self._setup_joins,
++                *[
++                    memoized._setup_joins
++                    for memoized in self._memoized_select_entities
++                ],
++            )
++        }
+ 
+         # do a clone for the froms we've gathered.  what is important here
+         # is if any of the things we are selecting from, like tables,
+@@ -6155,7 +6193,11 @@ class Select(
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
+         add_froms = (
+-            {f for f in new_froms.values() if isinstance(f, Join)}
++            {
++                new_f
++                for orig_f, new_f in new_froms.items()
++                if isinstance(new_f, Join) and orig_f not in join_targets
++            }
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
+         )

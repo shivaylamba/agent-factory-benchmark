@@ -1,0 +1,49 @@
+diff --git a/lib/sqlalchemy/orm/strategy_options.py b/lib/sqlalchemy/orm/strategy_options.py
+index 60354e6..2d844be 100644
+--- a/lib/sqlalchemy/orm/strategy_options.py
++++ b/lib/sqlalchemy/orm/strategy_options.py
+@@ -1056,11 +1056,18 @@ class Load(_AbstractLoad):
+ 
+         """
+ 
++        def _has_extra_criteria(opt: _LoadElement) -> bool:
++            if opt._extra_criteria:
++                return True
++            if isinstance(opt, Load) and opt.context:
++                return any(_has_extra_criteria(v) for v in opt.context)
++            return False
++
+         # avoid generating cache keys for the queries if we don't
+         # actually have any extra_criteria options, which is the
+         # common case
+         for value in self.context:
+-            if value._extra_criteria:
++            if _has_extra_criteria(value):
+                 break
+         else:
+             return self
+@@ -1088,13 +1095,23 @@ class Load(_AbstractLoad):
+                 for crit in cloned_opt._extra_criteria
+             )
+ 
++            if isinstance(cloned_opt, Load) and cloned_opt.context:
++                cloned_opt.context = tuple(
++                    (
++                        process(value, replacement_cache_key, orig_cache_key)
++                        if _has_extra_criteria(value)
++                        else value
++                    )
++                    for value in cloned_opt.context
++                )
++
+             return cloned_opt
+ 
+         cloned = self._clone()
+         cloned.context = tuple(
+             (
+                 process(value, replacement_cache_key, orig_cache_key)
+-                if value._extra_criteria
++                if _has_extra_criteria(value)
+                 else value
+             )
+             for value in self.context

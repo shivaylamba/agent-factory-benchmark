@@ -1,0 +1,53 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/asyncpg.py b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+index 24b04a8..78ed6dd 100644
+--- a/lib/sqlalchemy/dialects/postgresql/asyncpg.py
++++ b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+@@ -886,14 +886,19 @@ class AsyncAdapt_asyncpg_connection(
+ 
+         assert self._transaction is None
+         try:
+-            self._transaction = self._connection.transaction(
++            transaction = self._connection.transaction(
+                 isolation=self.isolation_level,
+                 readonly=self.readonly,
+                 deferrable=self.deferrable,
+             )
+-            await self._transaction.start()
++            await transaction.start()
+         except Exception as error:
+             self._handle_exception(error)
++        else:
++            # only remember the transaction once it has actually started;
++            # a transaction that failed to start must leave nothing to
++            # roll back.
++            self._transaction = transaction
+ 
+     async def _call_and_discard(self, fn: Callable[[], Awaitable[Any]]):
+         try:
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 78c2f4f..1682f5f 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -1262,11 +1262,20 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         """
+ 
+         if self._transaction:
+-            self._transaction.close()
+-            skip_reset = True
++            try:
++                self._transaction.close()
++            except BaseException:
++                if self._still_open_and_dbapi_connection_is_valid:
++                    self._close_dbapi_connection(skip_reset=False)
++                raise
++            else:
++                skip_reset = True
+         else:
+             skip_reset = False
+ 
++        self._close_dbapi_connection(skip_reset=skip_reset)
++
++    def _close_dbapi_connection(self, skip_reset: bool) -> None:
+         if self._dbapi_connection is not None:
+             conn = self._dbapi_connection
+ 

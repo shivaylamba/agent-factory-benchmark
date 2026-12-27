@@ -1,0 +1,87 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/asyncpg.py b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+index 24b04a8..f2e2601 100644
+--- a/lib/sqlalchemy/dialects/postgresql/asyncpg.py
++++ b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+@@ -893,6 +893,11 @@ class AsyncAdapt_asyncpg_connection(
+             )
+             await self._transaction.start()
+         except Exception as error:
++            # the transaction failed to start; don't leave it registered
++            # so that a subsequent rollback() doesn't attempt to roll back
++            # a transaction that never began, which would raise a secondary
++            # InterfaceError hiding the original error
++            self._transaction = None
+             self._handle_exception(error)
+ 
+     async def _call_and_discard(self, fn: Callable[[], Awaitable[Any]]):
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index fb4e484..a0616e7 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -1275,30 +1275,51 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         """
+ 
+-        if self._transaction:
+-            self._transaction.close()
+-            skip_reset = True
++        skip_reset = False
++        try:
++            if self._transaction:
++                self._transaction.close()
++                skip_reset = True
++        except BaseException:
++            # the transaction close failed, e.g. the rollback raised.  the
++            # DBAPI connection is still released back to the pool and this
++            # Connection is marked as closed, however the pool's normal
++            # reset-on-return step is not skipped, as the transaction state
++            # of the DBAPI connection is not known to be clean.  Any error
++            # raised by that reset step must not mask the original error.
++            try:
++                self._release_dbapi_connection(skip_reset=False)
++            except BaseException:
++                pass
++            raise
+         else:
+-            skip_reset = False
++            self._release_dbapi_connection(skip_reset=skip_reset)
+ 
+-        if self._dbapi_connection is not None:
+-            conn = self._dbapi_connection
++    def _release_dbapi_connection(self, skip_reset: bool) -> None:
++        """Release the DBAPI connection back to the pool and mark this
++        :class:`_engine.Connection` as closed.
+ 
+-            # as we just closed the transaction, close the connection
+-            # pool connection without doing an additional reset
+-            if skip_reset:
+-                cast("_ConnectionFairy", conn)._close_special(
+-                    transaction_reset=True
+-                )
+-            else:
+-                conn.close()
++        """
+ 
++        try:
++            if self._dbapi_connection is not None:
++                conn = self._dbapi_connection
++
++                # as we just closed the transaction, close the connection
++                # pool connection without doing an additional reset
++                if skip_reset:
++                    cast("_ConnectionFairy", conn)._close_special(
++                        transaction_reset=True
++                    )
++                else:
++                    conn.close()
++        finally:
+             # There is a slight chance that conn.close() may have
+             # triggered an invalidation here in which case
+             # _dbapi_connection would already be None, however usually
+             # it will be non-None here and in a "closed" state.
+             self._dbapi_connection = None
+-        self.__can_reconnect = False
++            self.__can_reconnect = False
+ 
+     # special case to handle mypy issue:
+     # https://github.com/python/mypy/issues/20651

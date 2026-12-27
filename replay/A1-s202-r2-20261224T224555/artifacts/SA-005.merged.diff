@@ -1,0 +1,34 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index c23eb01..b13baa4 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -1663,15 +1663,27 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+             if isinstance(self.left, (FromGrouping, Join)):
+                 left_name = name  # will recurse
+             else:
+-                if name and isinstance(self.left, NamedFromClause):
++                if (
++                    name
++                    and isinstance(self.left, NamedFromClause)
++                    and not isinstance(self.left.name, _anonymous_label)
++                ):
+                     left_name = f"{name}_{self.left.name}"
++                elif name and isinstance(self.left, NamedFromClause):
++                    left_name = None
+                 else:
+                     left_name = name
+             if isinstance(self.right, (FromGrouping, Join)):
+                 right_name = name  # will recurse
+             else:
+-                if name and isinstance(self.right, NamedFromClause):
++                if (
++                    name
++                    and isinstance(self.right, NamedFromClause)
++                    and not isinstance(self.right.name, _anonymous_label)
++                ):
+                     right_name = f"{name}_{self.right.name}"
++                elif name and isinstance(self.right, NamedFromClause):
++                    right_name = None
+                 else:
+                     right_name = name
+             left_a, right_a = (

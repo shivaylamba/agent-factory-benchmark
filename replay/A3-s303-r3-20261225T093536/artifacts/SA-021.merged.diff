@@ -1,0 +1,51 @@
+diff --git a/lib/sqlalchemy/orm/relationships.py b/lib/sqlalchemy/orm/relationships.py
+index d0f1a13..ca61e12 100644
+--- a/lib/sqlalchemy/orm/relationships.py
++++ b/lib/sqlalchemy/orm/relationships.py
+@@ -1921,15 +1921,43 @@ class RelationshipProperty(
+                 list if is_write_only or is_dynamic else self.collection_class
+             )
+ 
+-            if (
++            # a custom collection class also accepts the plain builtin
++            # collection type that it substitutes for, e.g. ``dict`` for a
++            # :class:`.KeyFuncDict` subclass.  The ORM still initializes the
++            # attribute as an instance of the configured collection class.
++            accepted_default_factories = (expected_default_factory,)
++            if expected_default_factory is not None:
++                plain_collection_type = util.duck_type_collection(
++                    expected_default_factory
++                )
++                if (
++                    plain_collection_type is not None
++                    and plain_collection_type is not expected_default_factory
++                ):
++                    accepted_default_factories = (
++                        expected_default_factory,
++                        plain_collection_type,
++                    )
++
++            default_factory = (
+                 self._attribute_options.dataclasses_default_factory
+-                is not expected_default_factory
++            )
++            if not any(
++                default_factory is factory
++                for factory in accepted_default_factories
+             ):
++                if len(accepted_default_factories) > 1:
++                    expected_msg = " or ".join(
++                        str(factory) for factory in accepted_default_factories
++                    )
++                else:
++                    expected_msg = str(expected_default_factory)
++
+                 raise sa_exc.ArgumentError(
+                     "For relationship "
+                     f"{self._format_as_string(cls, key)} using "
+                     "dataclass options, default_factory must be exactly "
+-                    f"{expected_default_factory}"
++                    f"{expected_msg}"
+                 )
+ 
+     @util.preload_module("sqlalchemy.orm.mapper")

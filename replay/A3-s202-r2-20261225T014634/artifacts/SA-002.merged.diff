@@ -1,0 +1,34 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index 1e934a3..31600c1 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2135,8 +2135,8 @@ class MySQLDDLCompiler(
+             "SUBPARTITION_BY",
+         ]
+ 
+-        nonpart_options = set(opts).difference(partition_options)
+-        part_options = set(opts).intersection(partition_options)
++        nonpart_options = [opt for opt in opts if opt not in partition_options]
++        part_options = [opt for opt in opts if opt in partition_options]
+ 
+         for opt in topological.sort(
+             [
+diff --git a/lib/sqlalchemy/sql/base.py b/lib/sqlalchemy/sql/base.py
+index 0fd032c..b9a090a 100644
+--- a/lib/sqlalchemy/sql/base.py
++++ b/lib/sqlalchemy/sql/base.py
+@@ -453,7 +453,13 @@ class _DialectArgDict(MutableMapping[str, Any]):
+         return len(set(self._non_defaults).union(self._defaults))
+ 
+     def __iter__(self) -> Iterator[str]:
+-        return iter(set(self._non_defaults).union(self._defaults))
++        seen = set()
++        for key in self._non_defaults:
++            seen.add(key)
++            yield key
++        for key in self._defaults:
++            if key not in seen:
++                yield key
+ 
+     def __getitem__(self, key: str) -> Any:
+         if key in self._non_defaults:

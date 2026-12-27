@@ -1,0 +1,42 @@
+diff --git a/doc/build/changelog/unreleased_20/13522.rst b/doc/build/changelog/unreleased_20/13522.rst
+new file mode 100644
+index 0000000..4737936
+--- /dev/null
++++ b/doc/build/changelog/unreleased_20/13522.rst
+@@ -0,0 +1,9 @@
++.. change::
++    :tags: bug, ext
++    :tickets: 13522
++
++    Fixed issue in :class:`.MutableDict` and :class:`.MutableList` where the
++    in-place operators ``|=`` and ``*=``, respectively, would not emit change
++    events, so that changes made using these operators were not flushed to the
++    database.  The operators now emit the change event in the same way as the
++    other in-place operators already supported by these classes.
+diff --git a/lib/sqlalchemy/ext/mutable.py b/lib/sqlalchemy/ext/mutable.py
+index c2b0344..0c941fc 100644
+--- a/lib/sqlalchemy/ext/mutable.py
++++ b/lib/sqlalchemy/ext/mutable.py
+@@ -868,6 +868,10 @@ class MutableDict(Mutable, Dict[_KT, _VT]):
+         dict.clear(self)
+         self.changed()
+ 
++    def __ior__(self, other: Any) -> MutableDict[_KT, _VT]:  # type: ignore[override,misc] # noqa: E501
++        self.update(other)
++        return self
++
+     @classmethod
+     def coerce(cls, key: str, value: Any) -> MutableDict[_KT, _VT] | None:
+         """Convert plain dictionary to instance of this class."""
+@@ -949,6 +953,11 @@ class MutableList(Mutable, List[_T]):
+         self.extend(x)
+         return self
+ 
++    def __imul__(self, n: SupportsIndex) -> MutableList[_T]:  # type: ignore[override,misc] # noqa: E501
++        list.__imul__(self, n)
++        self.changed()
++        return self
++
+     def insert(self, i: SupportsIndex, x: _T) -> None:
+         list.insert(self, i, x)
+         self.changed()

@@ -1,0 +1,38 @@
+diff --git a/doc/build/changelog/unreleased_21/13508.rst b/doc/build/changelog/unreleased_21/13508.rst
+new file mode 100644
+index 0000000..bc9a1b5
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13508.rst
+@@ -0,0 +1,13 @@
++.. change::
++    :tags: bug, orm
++    :tickets: 13508
++
++    Fixed bug in ORM-enabled :func:`_sql.update` where server-side
++    :paramref:`_schema.Column.onupdate` columns, as well as columns SET to a
++    SQL expression that cannot be evaluated in Python, would be expired on
++    only the first object matched by the UPDATE criteria.  The remaining
++    matched objects in the :class:`_orm.Session` would retain their stale
++    values.  The columns are now expired on every matched object for the
++    ``"auto"``, ``"evaluate"`` and ``"fetch"`` values of the
++    ``synchronize_session`` execution option, so that the next attribute
++    access loads the current value.
+diff --git a/lib/sqlalchemy/orm/bulk_persistence.py b/lib/sqlalchemy/orm/bulk_persistence.py
+index 46b30f8..2f3f8b3 100644
+--- a/lib/sqlalchemy/orm/bulk_persistence.py
++++ b/lib/sqlalchemy/orm/bulk_persistence.py
+@@ -1933,9 +1933,11 @@ class _BulkORMUpdate(_BulkUDCompileState, UpdateDMLState):
+             # attributes that were formerly modified instead get expired.
+             # this only gets hit if the session had pending changes
+             # and autoflush were set to False.
+-            to_expire = attrib.intersection(dict_).difference(to_evaluate)
+-            if to_expire:
+-                state._expire_attributes(dict_, to_expire)
++            to_expire_modified = attrib.intersection(dict_).difference(
++                to_evaluate
++            )
++            if to_expire_modified:
++                state._expire_attributes(dict_, to_expire_modified)
+ 
+             states.add(state)
+         session._register_altered(states)

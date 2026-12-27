@@ -1,0 +1,55 @@
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index d31f943..8818874 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -3073,7 +3073,13 @@ class SQLCompiler(Compiled):
+             self.process(element.aggregate_order_by, **kw),
+         )
+ 
+-    def visit_aggregate_strings_func(self, fn, *, use_function_name, **kw):
++    def visit_aggregate_strings_func(self, fn, *, use_function_name=None, **kw):
++        if use_function_name is None:
++            raise exc.CompileError(
++                f"{self.dialect.name} dialect does not support "
++                "the aggregate_strings function"
++            )
++
+         # aggreagate_order_by attribute is present if visit_function
+         # gave us a Function with aggregate_orderby_inline() as the inner
+         # contents
+@@ -6948,6 +6954,11 @@ class StrSQLCompiler(SQLCompiler):
+             f"<next sequence value: {self.preparer.format_sequence(sequence)}>"
+         )
+ 
++    def visit_aggregate_strings_func(self, fn, **kw):
++        return super().visit_aggregate_strings_func(
++            fn, use_function_name=fn.name, **kw
++        )
++
+     def returning_clause(
+         self,
+         stmt: UpdateBase,
+diff --git a/lib/sqlalchemy/sql/functions.py b/lib/sqlalchemy/sql/functions.py
+index 968fec1..a6c2d69 100644
+--- a/lib/sqlalchemy/sql/functions.py
++++ b/lib/sqlalchemy/sql/functions.py
+@@ -2331,9 +2331,19 @@ class aggregate_strings(GenericFunction[str]):
+         self,
+         clause: _ColumnExpressionArgument[Any],
+         separator: str,
++        aggregate_order_by: Optional[_ColumnExpressionArgument[Any]] = None,
+     ) -> None:
+         super().__init__(clause, separator)
+ 
++        if aggregate_order_by is not None:
++            from .compiler import aggregate_orderby_inline
++
++            self.clause_expr = Grouping(
++                aggregate_orderby_inline(
++                    self.clause_expr.element, aggregate_order_by
++                )
++            )
++
+ 
+ # These aliases are required to avoid shadowing the class with the function
+ # name. See https://github.com/sqlalchemy/sqlalchemy/issues/13167

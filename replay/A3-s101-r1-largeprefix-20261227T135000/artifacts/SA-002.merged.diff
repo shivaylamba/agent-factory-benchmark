@@ -1,0 +1,43 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index 1e934a3..5e3d2f3 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2135,8 +2135,13 @@ class MySQLDDLCompiler(
+             "SUBPARTITION_BY",
+         ]
+ 
+-        nonpart_options = set(opts).difference(partition_options)
+-        part_options = set(opts).intersection(partition_options)
++        # iterate the options in the order they were passed to the Table
++        # object, rather than in set order, so that the rendered DDL is
++        # deterministic across processes.  the topological sort below
++        # preserves this order except where a dependency requires
++        # otherwise.
++        nonpart_options = [opt for opt in opts if opt not in partition_options]
++        part_options = [opt for opt in opts if opt in partition_options]
+ 
+         for opt in topological.sort(
+             [
+diff --git a/lib/sqlalchemy/sql/base.py b/lib/sqlalchemy/sql/base.py
+index 0fd032c..4739cfc 100644
+--- a/lib/sqlalchemy/sql/base.py
++++ b/lib/sqlalchemy/sql/base.py
+@@ -453,7 +453,17 @@ class _DialectArgDict(MutableMapping[str, Any]):
+         return len(set(self._non_defaults).union(self._defaults))
+ 
+     def __iter__(self) -> Iterator[str]:
+-        return iter(set(self._non_defaults).union(self._defaults))
++        # iterate deterministically: user-specified arguments in the order
++        # they were passed, followed by dialect defaults in the order they
++        # were registered.  iterating a set() here would produce an order
++        # that varies between processes due to string hash randomization.
++        seen = set()
++        for key in self._non_defaults:
++            seen.add(key)
++            yield key
++        for key in self._defaults:
++            if key not in seen:
++                yield key
+ 
+     def __getitem__(self, key: str) -> Any:
+         if key in self._non_defaults:

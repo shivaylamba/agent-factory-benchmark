@@ -1,0 +1,39 @@
+diff --git a/doc/build/changelog/unreleased_21/SA-025.rst b/doc/build/changelog/unreleased_21/SA-025.rst
+new file mode 100644
+index 0000000..6085e19
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/SA-025.rst
+@@ -0,0 +1,12 @@
++.. change::
++    :tags: bug, orm
++    :tickets: SA-025
++
++    Combining two loader options such as :func:`_orm.joinedload`,
++    :func:`_orm.selectinload` or :func:`_orm.contains_eager` along the same
++    relationship path with different :meth:`_orm.PropComparator.of_type`
++    targets now raises :class:`_exc.InvalidRequestError` with a descriptive
++    message, rather than failing with a bare ``AssertionError``.  Such a
++    combination cannot be satisfied by a single query; a single
++    :func:`_orm.with_polymorphic` object that includes all of the target
++    classes should be used instead.
+diff --git a/lib/sqlalchemy/orm/strategy_options.py b/lib/sqlalchemy/orm/strategy_options.py
+index 60354e6..90ac43a 100644
+--- a/lib/sqlalchemy/orm/strategy_options.py
++++ b/lib/sqlalchemy/orm/strategy_options.py
+@@ -2086,6 +2086,16 @@ class _AttributeStrategyLoad(_LoadElement):
+         if key in context:
+             existing_aliased_insp = context[key]
+             this_aliased_insp = pwpi
++            if existing_aliased_insp.mapper is not this_aliased_insp.mapper:
++                raise sa_exc.InvalidRequestError(
++                    f"Can't combine of_type() targets "
++                    f"{existing_aliased_insp} and {this_aliased_insp} "
++                    f"along the relationship {start_path.path_string()} "
++                    f"in the same query. To load multiple subclasses along "
++                    f"a single relationship, use a single "
++                    f"with_polymorphic() object that includes all of the "
++                    f"target classes."
++                )
+             new_aliased_insp = existing_aliased_insp._merge_with(
+                 this_aliased_insp
+             )

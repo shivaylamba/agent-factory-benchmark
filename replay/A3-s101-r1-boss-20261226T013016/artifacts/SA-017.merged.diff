@@ -1,0 +1,17 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index d161053..4d203f1 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2684,6 +2684,12 @@ class MySQLTypeCompiler(
+         for e in enumerated_values:
+             if self.dialect.identifier_preparer._double_percents:
+                 e = e.replace("%", "%%")
++            if self.dialect._backslash_escapes:
++                # a backslash in the value would otherwise be interpreted
++                # as an escape sequence by the server, and a trailing
++                # backslash would escape the closing quote.  under
++                # NO_BACKSLASH_ESCAPES the value is used as-is.
++                e = e.replace("\\", "\\\\")
+             quoted_enums.append("'%s'" % e.replace("'", "''"))
+         return self._extend_string(
+             type_, {}, "%s(%s)" % (name, ",".join(quoted_enums))

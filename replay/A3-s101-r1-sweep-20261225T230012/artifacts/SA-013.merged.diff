@@ -1,0 +1,49 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 0dcef4d..735fb8c 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -1964,6 +1964,24 @@ from ...types import VARCHAR
+ 
+ IDX_USING = re.compile(r"^(?:btree|hash|gist|gin|[\w_]+)$", re.I)
+ 
++# PostgreSQL 18 temporal foreign keys mark the last column of either column
++# list with the PERIOD keyword, e.g.
++# ``FOREIGN KEY (parent_id, PERIOD valid) REFERENCES t(id, PERIOD valid)``.
++# The keyword is not part of the column name and is removed during reflection.
++# Quoted identifiers are matched first so that a column name containing the
++# text "PERIOD" is left intact.
++_PERIOD_FK_RE = re.compile(r'("(?:[^"]|"")*")|(^|,)\s*PERIOD\s+')
++
++
++def _strip_period_keyword(columns):
++    def repl(m):
++        if m.group(1) is not None:
++            return m.group(1)
++        return m.group(2) + (" " if m.group(2) else "")
++
++    return _PERIOD_FK_RE.sub(repl, columns)
++
++
+ RESERVED_WORDS = {
+     "all",
+     "analyse",
+@@ -5021,7 +5039,8 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+         # https://www.postgresql.org/docs/current/static/sql-createtable.html
+         return re.compile(
+             r"FOREIGN KEY \((.*?)\) "
+-            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{qtoken}(?: *, *)?)+)\)"  # noqa: E501
++            rf"REFERENCES (?:({qtoken})\.)?({qtoken})"
++            rf"\(((?:(?:PERIOD +)?{qtoken}(?: *, *)?)+)\)"  # noqa: E501
+             r"[\s]?(MATCH (FULL|PARTIAL|SIMPLE)+)?"
+             r"[\s]?(?:ON (UPDATE|DELETE) "
+             r"(CASCADE|RESTRICT|NO ACTION|"
+@@ -5053,6 +5072,9 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             initially,
+         ) = m
+ 
++        constrained_columns = _strip_period_keyword(constrained_columns)
++        referred_columns = _strip_period_keyword(referred_columns)
++
+         onupdate = (
+             upddelval1
+             if upddelkey1 == "UPDATE"

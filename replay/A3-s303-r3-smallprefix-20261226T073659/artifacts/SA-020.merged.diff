@@ -1,0 +1,41 @@
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index be0d876..c8fbec0 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -4120,17 +4120,25 @@ class Session(_SessionClassMethods, EventTarget):
+             # flush current contents if we expect to load data
+             self._autoflush()
+ 
+-        return [
+-            self._merge(
+-                object_state(instance),
+-                attributes.instance_dict(instance),
+-                load=load,
+-                options=options,
+-                _recursive={},
+-                _resolve_conflict_map={},
+-            )
+-            for instance in instances
+-        ]
++        # disable autoflush for the whole merge cascade, as is done for
++        # a single merge() call, so that a lazy load occurring mid-merge
++        # cannot flush a partially merged object
++        autoflush = self.autoflush
++        self.autoflush = False
++        try:
++            return [
++                self._merge(
++                    object_state(instance),
++                    attributes.instance_dict(instance),
++                    load=load,
++                    options=options,
++                    _recursive={},
++                    _resolve_conflict_map={},
++                )
++                for instance in instances
++            ]
++        finally:
++            self.autoflush = autoflush
+ 
+     def _merge(
+         self,

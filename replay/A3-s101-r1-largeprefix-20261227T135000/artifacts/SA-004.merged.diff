@@ -1,0 +1,52 @@
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 49569ee..494663a 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -4358,8 +4358,10 @@ class SQLCompiler(Compiled):
+             return None
+ 
+         if cte._cte_alias is not None:
+-            pre_alias_cte = cte._cte_alias
+-            cte_pre_alias_name = cte._cte_alias.name
++            # resolve any chain of aliases back to the original CTE, so that
++            # the FROM clause refers to the name present in the WITH clause
++            pre_alias_cte = cte._get_pre_alias_cte()
++            cte_pre_alias_name = pre_alias_cte.name
+             if isinstance(cte_pre_alias_name, elements._truncated_label):
+                 cte_pre_alias_name = self._truncated_identifier(
+                     "alias", cte_pre_alias_name
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..5fe14c7 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -2291,7 +2291,7 @@ class CTE(
+             name=name,
+             recursive=self.recursive,
+             nesting=self.nesting,
+-            _cte_alias=self,
++            _cte_alias=self._get_pre_alias_cte(),
+             _prefixes=self._prefixes,
+             _suffixes=self._suffixes,
+         )
+@@ -2367,6 +2367,21 @@ class CTE(
+         """
+         return self._restates if self._restates is not None else self
+ 
++    def _get_pre_alias_cte(self) -> CTE[_KeyColCC_co]:
++        """Return the CTE that this CTE is an alias of, if any.
++
++        When a CTE is aliased more than once, e.g.
++        ``cte.alias("a1").alias("a2")``, the chain of aliases is resolved
++        back to the original CTE, so that the FROM clause refers to the
++        name that is present in the WITH clause rather than to an
++        intermediate alias name.
++
++        """
++        cte: CTE[_KeyColCC_co] = self
++        while cte._cte_alias is not None:
++            cte = cte._cte_alias
++        return cte
++
+     if TYPE_CHECKING:
+ 
+         def with_cols(self, type_: type[_TC_co]) -> CTE[_TC_co]: ...

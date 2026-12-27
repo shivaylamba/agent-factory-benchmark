@@ -1,0 +1,23 @@
+diff --git a/lib/sqlalchemy/orm/strategies.py b/lib/sqlalchemy/orm/strategies.py
+index 403f81e..ac624e5 100644
+--- a/lib/sqlalchemy/orm/strategies.py
++++ b/lib/sqlalchemy/orm/strategies.py
+@@ -1291,9 +1291,17 @@ class _LoadLazyAttribute:
+             "key": self.key,
+             "strategy_key": self.strategy_key,
+             "loadopt": self.loadopt,
+-            "extra_criteria": (),
++            "extra_criteria": None,
+         }
+ 
++    def __setstate__(self, state):
++        # older pickles stored an empty tuple here; normalize to None so
++        # that re-pickling an already-unpickled object does not emit the
++        # "additional criteria" warning again
++        if state.get("extra_criteria") == ():
++            state["extra_criteria"] = None
++        self.__dict__.update(state)
++
+     def __call__(self, state, passive=attributes.PASSIVE_OFF):
+         key = self.key
+         instance_mapper = state.manager.mapper

@@ -1,0 +1,18 @@
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..1196fdc 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2046,6 +2046,13 @@ class MSSQLCompiler(compiler.SQLCompiler):
+         self.tablealiases = {}
+         super().__init__(*args, **kwargs)
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def visit_frame_clause(self, frameclause, **kw):
+         kw["literal_execute"] = True
+         return super().visit_frame_clause(frameclause, **kw)

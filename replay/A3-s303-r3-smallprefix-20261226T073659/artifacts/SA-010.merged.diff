@@ -1,0 +1,63 @@
+diff --git a/doc/build/changelog/unreleased_20/13522.rst b/doc/build/changelog/unreleased_20/13522.rst
+new file mode 100644
+index 0000000..239e83c
+--- /dev/null
++++ b/doc/build/changelog/unreleased_20/13522.rst
+@@ -0,0 +1,15 @@
++.. change::
++    :tags: bug, sql
++    :tickets: 13522
++
++    Fixed bug where stringifying a statement that used
++    :class:`_functions.aggregate_strings` would raise ``TypeError`` rather than
++    rendering the function.  The function now renders under its own name when
++    stringified, with any :meth:`_functions.FunctionElement.aggregate_order_by`
++    clause placed inside the parentheses after the separator argument.
++
++    Additionally, compiling :class:`_functions.aggregate_strings` against a
++    dialect that does not provide a rendering for the function, including the
++    default dialect, now raises :class:`_exc.CompileError` with a message
++    indicating that the dialect does not support the function, rather than
++    raising ``TypeError``.
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index bdbef8b..ce8b9aa 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -3073,7 +3073,19 @@ class SQLCompiler(Compiled):
+             self.process(element.aggregate_order_by, **kw),
+         )
+ 
+-    def visit_aggregate_strings_func(self, fn, *, use_function_name, **kw):
++    def visit_aggregate_strings_func(
++        self,
++        fn,
++        *,
++        use_function_name=None,
++        **kw,
++    ):
++        if use_function_name is None:
++            raise exc.CompileError(
++                "%s dialect does not support the aggregate_strings function"
++                % self.dialect.name
++            )
++
+         # aggreagate_order_by attribute is present if visit_function
+         # gave us a Function with aggregate_orderby_inline() as the inner
+         # contents
+@@ -6953,6 +6965,16 @@ class StrSQLCompiler(SQLCompiler):
+             f"<next sequence value: {self.preparer.format_sequence(sequence)}>"
+         )
+ 
++    def visit_aggregate_strings_func(self, fn, **kw):
++        # stringification only; render the function under its own name.
++        # dialects which support this function provide their own rendering,
++        # and the base SQLCompiler raises CompileError for those that don't.
++        return super().visit_aggregate_strings_func(
++            fn,
++            use_function_name=fn.name,
++            **kw,
++        )
++
+     def returning_clause(
+         self,
+         stmt: UpdateBase,

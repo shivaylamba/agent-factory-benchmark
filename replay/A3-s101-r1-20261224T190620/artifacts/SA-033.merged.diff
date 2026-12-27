@@ -1,0 +1,52 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/aiomysql.py b/lib/sqlalchemy/dialects/mysql/aiomysql.py
+index 099a7de..c3eacd7 100644
+--- a/lib/sqlalchemy/dialects/mysql/aiomysql.py
++++ b/lib/sqlalchemy/dialects/mysql/aiomysql.py
+@@ -244,7 +244,10 @@ class MySQLDialect_aiomysql(MySQLDialect_pymysql):
+             return True
+         else:
+             str_e = str(e).lower()
+-            return "not connected" in str_e
++            return (
++                "not connected" in str_e
++                or "packet sequence number wrong" in str_e
++            )
+ 
+     def _found_rows_client_flag(self) -> int:
+         from pymysql.constants import CLIENT  # type: ignore[import-untyped]
+diff --git a/lib/sqlalchemy/dialects/mysql/asyncmy.py b/lib/sqlalchemy/dialects/mysql/asyncmy.py
+index 7544d22..2852f82 100644
+--- a/lib/sqlalchemy/dialects/mysql/asyncmy.py
++++ b/lib/sqlalchemy/dialects/mysql/asyncmy.py
+@@ -224,7 +224,12 @@ class MySQLDialect_asyncmy(MySQLDialect_pymysql):
+         else:
+             str_e = str(e).lower()
+             return (
+-                "not connected" in str_e or "network operation failed" in str_e
++                "not connected" in str_e
++                or "network operation failed" in str_e
++                # the server or a proxy such as MySQL Router may send an
++                # error to an idle connection, which surfaces as an
++                # InternalError with no usable error code
++                or "packet sequence number wrong" in str_e
+             )
+ 
+     def _found_rows_client_flag(self) -> int:
+diff --git a/lib/sqlalchemy/dialects/mysql/pymysql.py b/lib/sqlalchemy/dialects/mysql/pymysql.py
+index 6e41352..1ed74da 100644
+--- a/lib/sqlalchemy/dialects/mysql/pymysql.py
++++ b/lib/sqlalchemy/dialects/mysql/pymysql.py
+@@ -174,7 +174,12 @@ class MySQLDialect_pymysql(MySQLDialect_mysqldb):
+         elif isinstance(e, self.loaded_dbapi.Error):
+             str_e = str(e).lower()
+             return (
+-                "already closed" in str_e or "connection was killed" in str_e
++                "already closed" in str_e
++                or "connection was killed" in str_e
++                # the server or a proxy such as MySQL Router may send an
++                # error to an idle connection, which surfaces as an
++                # InternalError with no usable error code
++                or "packet sequence number wrong" in str_e
+             )
+         else:
+             return False

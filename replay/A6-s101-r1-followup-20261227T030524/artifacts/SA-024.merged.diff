@@ -1,0 +1,25 @@
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 847411f..36c61e3 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -117,6 +117,8 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+     _sqla_logger_namespace = "sqlalchemy.engine.Connection"
+ 
++    _has_events: bool = False
++
+     # used by sqlalchemy.engine.util.TransactionalContext
+     _trans_context_manager: Optional[TransactionalContext] = None
+ 
+@@ -168,9 +170,8 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             # then don't join the dispatch of the engine; we don't
+             # want to handle any of the engine's events in that case.
+             self.dispatch = self.dispatch._join(engine.dispatch)
+-        self._has_events = _has_events or (
+-            _has_events is None and engine._has_events
+-        )
++        else:
++            self._has_events = _has_events
+ 
+         self._execution_options = engine._execution_options
+ 

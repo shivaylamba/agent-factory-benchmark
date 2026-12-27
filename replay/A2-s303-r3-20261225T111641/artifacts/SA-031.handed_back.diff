@@ -1,0 +1,26 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 156176d..66f001d 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6140,10 +6140,21 @@ class Select(
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
++
++        # a join that is the target of a setup join will be rendered by
++        # the setup join machinery; don't also add it to _from_obj as
++        # that would render it twice.
++        new_froms_by_id = {id(f): f for f in new_froms}
++        setup_join_targets = {
++            new_froms_by_id[id(elem[0])]
++            for elem in self._setup_joins
++            if id(elem[0]) in new_froms_by_id
++        }
+         add_froms = (
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(setup_join_targets)
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

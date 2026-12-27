@@ -1,0 +1,34 @@
+diff --git a/doc/build/changelog/unreleased_21/sa011.rst b/doc/build/changelog/unreleased_21/sa011.rst
+new file mode 100644
+index 0000000..bfd77f8
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/sa011.rst
+@@ -0,0 +1,10 @@
++.. change::
++    :tags: bug, mssql
++
++    Fixed true division on the SQL Server dialect so that the divisor is
++    promoted to a decimal value without truncating its fractional part.
++    The divisor is now rendered using the additive promotion style already
++    used by the SQLite dialect, e.g. ``t.i / (t.i + 0.0)``, rather than
++    ``CAST(... AS NUMERIC)`` which implies a scale of zero on SQL Server.
++    This applies to all true division expressions on SQL Server, including
++    divisors of unknown return type such as ``func.nullif(t.c.f, 0)``.
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..8b8cf0a 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2087,6 +2087,13 @@ class MSSQLCompiler(compiler.SQLCompiler):
+     def visit_pow_func(self, fn, **kw):
+         return f"POWER{self.function_argspec(fn)}"
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def visit_concat_op_expression_clauselist(
+         self, clauselist, operator, **kw
+     ):

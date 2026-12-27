@@ -1,0 +1,61 @@
+diff --git a/lib/sqlalchemy/orm/context.py b/lib/sqlalchemy/orm/context.py
+index ab6b7b3..a6bb713 100644
+--- a/lib/sqlalchemy/orm/context.py
++++ b/lib/sqlalchemy/orm/context.py
+@@ -1552,6 +1552,7 @@ class _ORMSelectCompileState(_ORMCompileState, SelectState):
+             _compile_state_funcs=statement._compile_state_funcs,
+             _execution_options=statement._execution_options,
+             _propagate_attrs=statement._propagate_attrs,
++            _params=statement._params,
+         )
+         return stmt
+ 
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 494663a..d611000 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -1660,6 +1660,19 @@ class SQLCompiler(Compiled):
+     def _global_attributes(self) -> Dict[Any, Any]:
+         return {}
+ 
++    def process(self, obj: Visitable, **kwargs: Any) -> str:
++        # collect the ``_params`` of any statement being traversed, before
++        # it is traversed, so that the outermost statement's values take
++        # precedence over those of nested statements.  this mirrors the
++        # collection that takes place for the cache key of a statement, so
++        # that the non-cached compilation path produces the same parameters
++        # as the cached one.
++        if self._collect_params and isinstance(
++            obj, base.ExecutableStatement
++        ):
++            self._add_to_params(obj)
++        return obj._compiler_dispatch(self, **kwargs)
++
+     def _add_to_params(self, item: ExecutableStatement) -> None:
+         # assumes that this is called before traversing the statement
+         # so the call happens outer to inner, meaning that existing params
+@@ -1928,6 +1941,12 @@ class SQLCompiler(Compiled):
+             assert not self._collect_params
+         elif self._collect_params:
+             _collected_params = self._collected_params
++            # the statement being compiled may itself carry ``params()``
++            # values; these take precedence over any that were collected
++            # while traversing nested statements
++            stmt_params = getattr(self.statement, "_params", None)
++            if stmt_params:
++                _collected_params = stmt_params | _collected_params
+ 
+         if _collected_params:
+             if not params:
+@@ -2820,6 +2839,11 @@ class SQLCompiler(Compiled):
+     ):
+         if self._collect_params:
+             self._add_to_params(taf)
++            # the text clause wrapped by the TextualSelect is rendered
++            # directly below rather than being traversed, so its own
++            # ``params()`` values have to be collected explicitly
++            if isinstance(taf.element, base.ExecutableStatement):
++                self._add_to_params(taf.element)
+         toplevel = not self.stack
+         entry = self._default_stack_entry if toplevel else self.stack[-1]
+ 

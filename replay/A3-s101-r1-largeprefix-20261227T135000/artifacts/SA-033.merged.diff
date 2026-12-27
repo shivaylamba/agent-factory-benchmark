@@ -1,0 +1,34 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/asyncmy.py b/lib/sqlalchemy/dialects/mysql/asyncmy.py
+index 7544d22..1658e70 100644
+--- a/lib/sqlalchemy/dialects/mysql/asyncmy.py
++++ b/lib/sqlalchemy/dialects/mysql/asyncmy.py
+@@ -224,7 +224,11 @@ class MySQLDialect_asyncmy(MySQLDialect_pymysql):
+         else:
+             str_e = str(e).lower()
+             return (
+-                "not connected" in str_e or "network operation failed" in str_e
++                "not connected" in str_e
++                or "network operation failed" in str_e
++                # a server or proxy such as MySQL Router can send an error
++                # to an idle pooled connection
++                or "packet sequence number wrong" in str_e
+             )
+ 
+     def _found_rows_client_flag(self) -> int:
+diff --git a/lib/sqlalchemy/dialects/mysql/pymysql.py b/lib/sqlalchemy/dialects/mysql/pymysql.py
+index 6e41352..7a926a2 100644
+--- a/lib/sqlalchemy/dialects/mysql/pymysql.py
++++ b/lib/sqlalchemy/dialects/mysql/pymysql.py
+@@ -174,7 +174,11 @@ class MySQLDialect_pymysql(MySQLDialect_mysqldb):
+         elif isinstance(e, self.loaded_dbapi.Error):
+             str_e = str(e).lower()
+             return (
+-                "already closed" in str_e or "connection was killed" in str_e
++                "already closed" in str_e
++                or "connection was killed" in str_e
++                # a server or proxy such as MySQL Router can send an error
++                # to an idle pooled connection
++                or "packet sequence number wrong" in str_e
+             )
+         else:
+             return False

@@ -1,0 +1,39 @@
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 49569ee..3860032 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -4358,8 +4358,8 @@ class SQLCompiler(Compiled):
+             return None
+ 
+         if cte._cte_alias is not None:
+-            pre_alias_cte = cte._cte_alias
+-            cte_pre_alias_name = cte._cte_alias.name
++            pre_alias_cte = cte._get_pre_alias_cte()
++            cte_pre_alias_name = pre_alias_cte.name
+             if isinstance(cte_pre_alias_name, elements._truncated_label):
+                 cte_pre_alias_name = self._truncated_identifier(
+                     "alias", cte_pre_alias_name
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..883b8fe 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -2367,6 +2367,19 @@ class CTE(
+         """
+         return self._restates if self._restates is not None else self
+ 
++    def _get_pre_alias_cte(self) -> CTE[_KeyColCC_co]:
++        """Return the CTE that this alias ultimately refers to.
++
++        An alias of a CTE may itself be aliased; the WITH clause renders
++        the original CTE, so the chain of ``_cte_alias`` references is
++        walked to its root.
++
++        """
++        cte = self
++        while cte._cte_alias is not None:
++            cte = cte._cte_alias
++        return cte
++
+     if TYPE_CHECKING:
+ 
+         def with_cols(self, type_: type[_TC_co]) -> CTE[_TC_co]: ...

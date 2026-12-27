@@ -1,0 +1,78 @@
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 2b6e44d..cc10abc 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -96,13 +96,26 @@ def _save_obj(base_mapper, states, uowtransaction, single=False):
+             update,
+         )
+ 
+-        _emit_insert_statements(
+-            base_mapper,
+-            uowtransaction,
+-            mapper,
+-            table,
+-            insert,
+-        )
++        try:
++            _emit_insert_statements(
++                base_mapper,
++                uowtransaction,
++                mapper,
++                table,
++                insert,
++            )
++        except sa_exc.IntegrityError:
++            conflicts = uowtransaction.attributes.get("_expired_conflicts")
++            if conflicts:
++                for state, (existing, instance_key) in conflicts.items():
++                    util.warn(
++                        "New instance %s with identity key %s conflicts "
++                        "with persistent instance %s"
++                        % (state_str(state), instance_key, state_str(existing))
++                    )
++            raise
++        else:
++            uowtransaction.attributes.pop("_expired_conflicts", None)
+ 
+     _finalize_insert_update_commands(
+         base_mapper,
+@@ -248,14 +261,21 @@ def _organize_states_for_save(base_mapper, states, uowtransaction):
+         # no instance_key attached to it), and another instance
+         # with the same identity key already exists as persistent.
+         # convert to an UPDATE if so.
+-        if (
+-            not has_identity
+-            and instance_key in uowtransaction.session.identity_map
+-        ):
+-            instance = uowtransaction.session.identity_map[instance_key]
++        if not has_identity:
++            instance = uowtransaction.session.identity_map.get(instance_key)
++        else:
++            instance = None
++
++        if instance is not None:
+             existing = attributes.instance_state(instance)
+ 
+-            if not uowtransaction.was_already_deleted(existing):
++            if existing.expired and not uowtransaction.is_deleted(existing):
++                # the existing object is expired; don't load it.  It will
++                # be replaced in the identity map by the new object.
++                uowtransaction.attributes.setdefault(
++                    "_expired_conflicts", {}
++                )[state] = (existing, instance_key)
++            elif not uowtransaction.was_already_deleted(existing):
+                 if not uowtransaction.is_deleted(existing):
+                     util.warn(
+                         "New instance %s with identity key %s conflicts "
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index a62c74a..b7c798d 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -3500,6 +3500,7 @@ class Session(_SessionClassMethods, EventTarget):
+                 old = self.identity_map.replace(state)
+                 if (
+                     old is not None
++                    and not old.expired
+                     and mapper._identity_key_from_state(old) == instance_key
+                     and old.obj() is not None
+                 ):

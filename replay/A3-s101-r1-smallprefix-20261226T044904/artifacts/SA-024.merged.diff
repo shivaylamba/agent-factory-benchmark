@@ -1,0 +1,32 @@
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 847411f..f73ec62 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -117,6 +117,13 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+     _sqla_logger_namespace = "sqlalchemy.engine.Connection"
+ 
++    # class-level flag, set to True when an event listener is registered
++    # on the Connection class itself.  Instances that were not constructed
++    # with an explicit _has_events value fall back to this flag so that
++    # class-level listeners are honored, including ones added after the
++    # Connection was created.
++    _has_events: bool = False
++
+     # used by sqlalchemy.engine.util.TransactionalContext
+     _trans_context_manager: Optional[TransactionalContext] = None
+ 
+@@ -168,9 +175,10 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             # then don't join the dispatch of the engine; we don't
+             # want to handle any of the engine's events in that case.
+             self.dispatch = self.dispatch._join(engine.dispatch)
+-        self._has_events = _has_events or (
+-            _has_events is None and engine._has_events
+-        )
++            if engine._has_events:
++                self._has_events = True
++        else:
++            self._has_events = _has_events
+ 
+         self._execution_options = engine._execution_options
+ 

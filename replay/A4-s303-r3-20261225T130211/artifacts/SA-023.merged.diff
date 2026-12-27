@@ -1,0 +1,27 @@
+diff --git a/lib/sqlalchemy/sql/operators.py b/lib/sqlalchemy/sql/operators.py
+index b5c4cbf..4128e2d 100644
+--- a/lib/sqlalchemy/sql/operators.py
++++ b/lib/sqlalchemy/sql/operators.py
+@@ -2805,6 +2805,13 @@ _OPERATOR_CLASSES: util.immutabledict[OperatorType, OperatorClass] = (
+         {
+             # BASE operators
+             null_op: OperatorClass.BASE,
++            # IS NULL / IS NOT NULL are valid for every SQL datatype, so
++            # these operators are part of BASE as well as COMPARISON.
++            # This allows types that only state OperatorClass.BASE, such as
++            # HSTORE, to use is_() / is_not() without a deprecation warning
++            # while still warning for genuine comparison operators.
++            is_: OperatorClass.BASE | OperatorClass.COMPARISON,
++            is_not: OperatorClass.BASE | OperatorClass.COMPARISON,
+             # COMPARISON operators
+             lt: OperatorClass.COMPARISON,
+             le: OperatorClass.COMPARISON,
+@@ -2816,8 +2823,6 @@ _OPERATOR_CLASSES: util.immutabledict[OperatorType, OperatorClass] = (
+             is_not_distinct_from: OperatorClass.COMPARISON,
+             in_op: OperatorClass.COMPARISON,
+             not_in_op: OperatorClass.COMPARISON,
+-            is_: OperatorClass.COMPARISON,
+-            is_not: OperatorClass.COMPARISON,
+             between_op: OperatorClass.COMPARISON,
+             not_between_op: OperatorClass.COMPARISON,
+             desc_op: OperatorClass.COMPARISON,

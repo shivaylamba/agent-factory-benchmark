@@ -1,0 +1,167 @@
+diff --git a/lib/sqlalchemy/orm/_orm_constructors.py b/lib/sqlalchemy/orm/_orm_constructors.py
+index 97a1d36..d6a949d 100644
+--- a/lib/sqlalchemy/orm/_orm_constructors.py
++++ b/lib/sqlalchemy/orm/_orm_constructors.py
+@@ -651,6 +651,7 @@ def composite(
+     hash: Union[_NoArg, bool, None] = _NoArg.NO_ARG,  # noqa: A002
+     info: Optional[_InfoType] = None,
+     doc: Optional[str] = None,
++    column_template: Optional[str] = None,
+     dataclass_metadata: Union[_NoArg, Mapping[Any, Any], None] = _NoArg.NO_ARG,
+     **__kw: Any,
+ ) -> Composite[Any]: ...
+@@ -676,6 +677,7 @@ def composite(
+     hash: Union[_NoArg, bool, None] = _NoArg.NO_ARG,  # noqa: A002
+     info: Optional[_InfoType] = None,
+     doc: Optional[str] = None,
++    column_template: Optional[str] = None,
+     **__kw: Any,
+ ) -> Composite[_CC]: ...
+ 
+@@ -700,6 +702,7 @@ def composite(
+     hash: Union[_NoArg, bool, None] = _NoArg.NO_ARG,  # noqa: A002
+     info: Optional[_InfoType] = None,
+     doc: Optional[str] = None,
++    column_template: Optional[str] = None,
+     **__kw: Any,
+ ) -> Composite[_CC]: ...
+ 
+@@ -725,6 +728,7 @@ def composite(
+     hash: Union[_NoArg, bool, None] = _NoArg.NO_ARG,  # noqa: A002
+     info: Optional[_InfoType] = None,
+     doc: Optional[str] = None,
++    column_template: Optional[str] = None,
+     dataclass_metadata: Union[_NoArg, Mapping[Any, Any], None] = _NoArg.NO_ARG,
+     **__kw: Any,
+ ) -> Composite[Any]:
+@@ -789,6 +793,24 @@ def composite(
+       optional string that will be applied as the doc on the
+       class-bound descriptor.
+ 
++    :param column_template: Optional string template that will be used to
++     generate the column names for the fields of a dataclass composite
++     class that do not otherwise specify a column name.  The template must
++     contain exactly one ``%s`` placeholder, which is replaced with the
++     name of the dataclass field, e.g.::
++
++        home_address: Mapped[Address] = composite(
++            Address, column_template="home_%s"
++        )
++
++     Given an ``Address`` dataclass with the fields ``street`` and ``city``,
++     the above produces the columns ``home_street`` and ``home_city``.
++     Fields that specify a column name of their own, e.g.
++     ``composite(Address, mapped_column("shipping_country_code"),
++     column_template="shipping_%s")``, keep that name.
++
++     .. versionadded:: 2.1
++
+     :param info: Optional data dictionary which will be populated into the
+         :attr:`.MapperProperty.info` attribute of this object.
+ 
+@@ -854,6 +876,7 @@ def composite(
+         active_history=active_history,
+         info=info,
+         doc=doc,
++        column_template=column_template,
+     )
+ 
+ 
+diff --git a/lib/sqlalchemy/orm/descriptor_props.py b/lib/sqlalchemy/orm/descriptor_props.py
+index f25c607..70ae5fb 100644
+--- a/lib/sqlalchemy/orm/descriptor_props.py
++++ b/lib/sqlalchemy/orm/descriptor_props.py
+@@ -191,6 +191,27 @@ _composite_getters: weakref.WeakKeyDictionary[
+ ] = weakref.WeakKeyDictionary()
+ 
+ 
++def _validate_column_template(template: str) -> None:
++    """Validate the ``column_template`` argument of :func:`.composite`.
++
++    The template must contain exactly one ``%s`` placeholder, which is
++    replaced by the name of each dataclass field that does not otherwise
++    specify a column name.
++
++    """
++    sentinel = "\x00"
++    try:
++        rendered = template % sentinel
++    except (KeyError, TypeError, ValueError):
++        rendered = None
++
++    if rendered is None or rendered.count(sentinel) != 1:
++        raise sa_exc.ArgumentError(
++            f"column_template {template!r} is not a valid template; a "
++            "single '%s' placeholder is required"
++        )
++
++
+ class CompositeProperty(
+     _MapsColumns[_CC], _IntrospectsAnnotations, DescriptorProperty[_CC]
+ ):
+@@ -208,6 +229,7 @@ class CompositeProperty(
+ 
+     composite_class: Union[Type[_CC], Callable[..., _CC]]
+     attrs: Tuple[_CompositeAttrType[Any], ...]
++    column_template: Optional[str]
+ 
+     _generated_composite_accessor: CallableReference[
+         Optional[Callable[[_CC], Tuple[Any, ...]]]
+@@ -230,10 +252,15 @@ class CompositeProperty(
+         group: Optional[str] = None,
+         comparator_factory: Optional[Type[Comparator[_CC]]] = None,
+         info: Optional[_InfoType] = None,
++        column_template: Optional[str] = None,
+         **kwargs: Any,
+     ):
+         super().__init__(attribute_options=attribute_options)
+ 
++        if column_template is not None:
++            _validate_column_template(column_template)
++        self.column_template = column_template
++
+         if isinstance(_class_or_attr, (Mapped, str, sql.ColumnElement)):
+             self.attrs = (_class_or_attr,) + attrs
+             # will initialize within declarative_scan
+@@ -428,6 +455,11 @@ class CompositeProperty(
+                 decl_scan, registry, cls, originating_module, key
+             )
+         else:
++            if self.column_template is not None:
++                raise sa_exc.ArgumentError(
++                    "column_template is only supported when composite_class "
++                    "is a dataclass"
++                )
+             for attr in self.attrs:
+                 if (
+                     isinstance(attr, (MappedColumn, schema.Column))
+@@ -503,11 +535,27 @@ class CompositeProperty(
+                     cls,
+                     originating_module,
+                     key,
+-                    param.name,
++                    self._column_name_for(param.name, attr.column),
+                     param.annotation,
+                 )
+             elif isinstance(attr, schema.Column):
+-                decl_base._undefer_column_name(param.name, attr)
++                decl_base._undefer_column_name(
++                    self._column_name_for(param.name, attr), attr
++                )
++
++    def _column_name_for(
++        self, param_name: str, column: schema.Column[Any]
++    ) -> str:
++        """Return the column name to use for a dataclass composite field.
++
++        The :paramref:`.composite.column_template` is applied to the field
++        name only when the field does not otherwise specify a column name.
++
++        """
++        if self.column_template is not None and column.name is None:
++            return self.column_template % param_name
++        else:
++            return param_name
+ 
+     @util.memoized_property
+     def _comparable_elements(self) -> Sequence[QueryableAttribute[Any]]:

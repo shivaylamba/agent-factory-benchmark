@@ -1,0 +1,30 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..c5d3ead 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -1662,6 +1662,12 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+         if flat:
+             if isinstance(self.left, (FromGrouping, Join)):
+                 left_name = name  # will recurse
++            elif isinstance(self.left, NamedFromClause) and isinstance(
++                self.left.name, _anonymous_label
++            ):
++                # anonymous aliases get a fresh anonymous name rather than
++                # one built from their internal placeholder token
++                left_name = None
+             else:
+                 if name and isinstance(self.left, NamedFromClause):
+                     left_name = f"{name}_{self.left.name}"
+@@ -1669,6 +1675,12 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+                     left_name = name
+             if isinstance(self.right, (FromGrouping, Join)):
+                 right_name = name  # will recurse
++            elif isinstance(self.right, NamedFromClause) and isinstance(
++                self.right.name, _anonymous_label
++            ):
++                # anonymous aliases get a fresh anonymous name rather than
++                # one built from their internal placeholder token
++                right_name = None
+             else:
+                 if name and isinstance(self.right, NamedFromClause):
+                     right_name = f"{name}_{self.right.name}"

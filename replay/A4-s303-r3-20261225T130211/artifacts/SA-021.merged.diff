@@ -1,0 +1,31 @@
+diff --git a/lib/sqlalchemy/orm/relationships.py b/lib/sqlalchemy/orm/relationships.py
+index d0f1a13..4ffa141 100644
+--- a/lib/sqlalchemy/orm/relationships.py
++++ b/lib/sqlalchemy/orm/relationships.py
+@@ -1921,15 +1921,26 @@ class RelationshipProperty(
+                 list if is_write_only or is_dynamic else self.collection_class
+             )
+ 
++            # for a custom collection class, the plain collection type that
++            # it is based on (list, set, dict) is also accepted as the
++            # default_factory; the ORM will coerce the plain collection to
++            # the configured collection class when it is assigned
++            plain_type = util.duck_type_collection(expected_default_factory)
++            if plain_type is expected_default_factory:
++                plain_type = None
++
+             if (
+                 self._attribute_options.dataclasses_default_factory
+                 is not expected_default_factory
++                and self._attribute_options.dataclasses_default_factory
++                is not plain_type
+             ):
+                 raise sa_exc.ArgumentError(
+                     "For relationship "
+                     f"{self._format_as_string(cls, key)} using "
+                     "dataclass options, default_factory must be exactly "
+                     f"{expected_default_factory}"
++                    + (f" or {plain_type}" if plain_type is not None else "")
+                 )
+ 
+     @util.preload_module("sqlalchemy.orm.mapper")

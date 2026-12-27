@@ -1,0 +1,17 @@
+diff --git a/lib/sqlalchemy/orm/strategies.py b/lib/sqlalchemy/orm/strategies.py
+index 403f81e..0863bf9 100644
+--- a/lib/sqlalchemy/orm/strategies.py
++++ b/lib/sqlalchemy/orm/strategies.py
+@@ -1291,7 +1291,11 @@ class _LoadLazyAttribute:
+             "key": self.key,
+             "strategy_key": self.strategy_key,
+             "loadopt": self.loadopt,
+-            "extra_criteria": (),
++            # the criteria are not serializable and are dropped here; the
++            # loader is restored without them.  None is used rather than an
++            # empty tuple so that pickling the unpickled object again does
++            # not emit the warning a second time.
++            "extra_criteria": None,
+         }
+ 
+     def __call__(self, state, passive=attributes.PASSIVE_OFF):

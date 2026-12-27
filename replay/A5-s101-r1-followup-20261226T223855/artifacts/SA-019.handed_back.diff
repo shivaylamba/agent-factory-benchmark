@@ -1,0 +1,64 @@
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index d293e8f..0b33b54 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -248,26 +248,28 @@ def _organize_states_for_save(base_mapper, states, uowtransaction):
+             instance = uowtransaction.session.identity_map[instance_key]
+             existing = attributes.instance_state(instance)
+ 
+-            if not uowtransaction.was_already_deleted(existing):
+-                if not uowtransaction.is_deleted(existing):
+-                    util.warn(
+-                        "New instance %s with identity key %s conflicts "
+-                        "with persistent instance %s"
+-                        % (state_str(state), instance_key, state_str(existing))
+-                    )
+-                else:
+-                    base_mapper._log_debug(
+-                        "detected row switch for identity %s.  "
+-                        "will update %s, remove %s from "
+-                        "transaction",
+-                        instance_key,
+-                        state_str(state),
+-                        state_str(existing),
+-                    )
++            already_deleted = existing.expired or (
++                uowtransaction.was_already_deleted(existing)
++            )
++            if not already_deleted and not uowtransaction.is_deleted(existing):
++                util.warn(
++                    "New instance %s with identity key %s conflicts "
++                    "with persistent instance %s"
++                    % (state_str(state), instance_key, state_str(existing))
++                )
++            elif not already_deleted:
++                base_mapper._log_debug(
++                    "detected row switch for identity %s.  "
++                    "will update %s, remove %s from "
++                    "transaction",
++                    instance_key,
++                    state_str(state),
++                    state_str(existing),
++                )
+ 
+-                    # remove the "delete" flag from the existing element
+-                    uowtransaction.remove_state_actions(existing)
+-                    row_switch = existing
++                # remove the "delete" flag from the existing element
++                uowtransaction.remove_state_actions(existing)
++                row_switch = existing
+ 
+         if (has_identity or row_switch) and mapper.version_id_col is not None:
+             update_version_id = mapper._get_committed_state_attr_by_column(
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index a62c74a..b7c798d 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -3500,6 +3500,7 @@ class Session(_SessionClassMethods, EventTarget):
+                 old = self.identity_map.replace(state)
+                 if (
+                     old is not None
++                    and not old.expired
+                     and mapper._identity_key_from_state(old) == instance_key
+                     and old.obj() is not None
+                 ):

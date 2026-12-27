@@ -1,0 +1,27 @@
+diff --git a/lib/sqlalchemy/orm/context.py b/lib/sqlalchemy/orm/context.py
+index ab6b7b3..780f0e7 100644
+--- a/lib/sqlalchemy/orm/context.py
++++ b/lib/sqlalchemy/orm/context.py
+@@ -1025,6 +1025,9 @@ class FromStatement(GroupedElement, Generative, TypedReturnsRows[Unpack[_Ts]]):
+ 
+         """
+ 
++        if compiler._collect_params:
++            compiler._add_to_params(self)
++
+         compile_state = self._compile_state_factory(self, compiler, **kw)
+ 
+         toplevel = not compiler.stack
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 49569ee..7d5e999 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -4065,6 +4065,8 @@ class SQLCompiler(Compiled):
+     ):
+         if render_literal_value is not NO_ARG:
+             value = render_literal_value
++        elif self._collect_params and bindparam.key in self._collected_params:
++            value = self._collected_params[bindparam.key]
+         else:
+             if bindparam.value is None and bindparam.callable is None:
+                 op = kw.get("_binary_op", None)

@@ -1,0 +1,23 @@
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 49569ee..23b774c 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -4359,7 +4359,17 @@ class SQLCompiler(Compiled):
+ 
+         if cte._cte_alias is not None:
+             pre_alias_cte = cte._cte_alias
+-            cte_pre_alias_name = cte._cte_alias.name
++            # a CTE that is an alias of another CTE refers, in the FROM
++            # clause, to the name of the CTE that is present in the WITH
++            # clause.  Only CTEs that are not themselves aliases of other
++            # CTEs are rendered into the WITH clause, so follow the chain
++            # of aliases up to that CTE.  this allows chains of aliases
++            # such as cte.alias("a1").alias("a2") to refer to the original
++            # CTE name in the FROM clause.
++            reference_cte = pre_alias_cte
++            while reference_cte._cte_alias is not None:
++                reference_cte = reference_cte._cte_alias
++            cte_pre_alias_name = reference_cte.name
+             if isinstance(cte_pre_alias_name, elements._truncated_label):
+                 cte_pre_alias_name = self._truncated_identifier(
+                     "alias", cte_pre_alias_name

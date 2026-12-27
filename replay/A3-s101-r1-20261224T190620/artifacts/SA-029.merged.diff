@@ -1,0 +1,119 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..bc3d531 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -318,11 +318,15 @@ class _DependencyProcessor:
+         )
+         return uow.memo(("reverse_key", process_key), set)
+ 
+-    def _post_update(self, state, uowcommit, related, is_m2o_delete=False):
++    def _post_update(
++        self, state, uowcommit, related, is_m2o_delete=False, null_fk=False
++    ):
+         for x in related:
+             if not is_m2o_delete or x is not None:
+                 uowcommit.register_post_update(
+-                    state, [r for l, r in self.prop.synchronize_pairs]
++                    state,
++                    [r for l, r in self.prop.synchronize_pairs],
++                    null_fk=null_fk,
+                 )
+                 break
+ 
+@@ -357,6 +361,7 @@ class _OneToManyDP(_DependencyProcessor):
+                     (child_saves, after_save),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
++                    (child_post_updates, parent_deletes),
+                     (before_delete, child_pre_updates),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+@@ -559,7 +564,9 @@ class _OneToManyDP(_DependencyProcessor):
+                                 state, child, None, True, uowcommit, False
+                             )
+                             if self.post_update and child:
+-                                self._post_update(child, uowcommit, [state])
++                                self._post_update(
++                                    child, uowcommit, [state], null_fk=True
++                                )
+ 
+                     if self.post_update or not self.cascade.delete:
+                         for child in set(history.unchanged).difference(
+@@ -571,7 +578,10 @@ class _OneToManyDP(_DependencyProcessor):
+                                 )
+                                 if self.post_update and child:
+                                     self._post_update(
+-                                        child, uowcommit, [state]
++                                        child,
++                                        uowcommit,
++                                        [state],
++                                        null_fk=True,
+                                     )
+ 
+                     # technically, we can even remove each child from the
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..88b396a 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -468,6 +468,20 @@ def _collect_update_commands(
+ 
+         propkey_to_col = mapper._propkey_to_col[table]
+ 
++        null_fk_cols = (
++            uowtransaction.post_update_null_fk_states.get(state)
++            if uowtransaction is not None
++            else None
++        )
++        if null_fk_cols:
++            skip_propkeys = {
++                mapper._columntoproperty[col].key
++                for col in null_fk_cols
++                if col in mapper._columntoproperty
++            }
++        else:
++            skip_propkeys = ()
++
+         if bulk:
+             # keys here are mapped attribute keys, so
+             # look at mapper attribute keys for pk
+@@ -483,6 +497,8 @@ def _collect_update_commands(
+             for propkey in set(propkey_to_col).intersection(
+                 state.committed_state
+             ):
++                if propkey in skip_propkeys:
++                    continue
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
+diff --git a/lib/sqlalchemy/orm/unitofwork.py b/lib/sqlalchemy/orm/unitofwork.py
+index bf63aff..1c13ffe 100644
+--- a/lib/sqlalchemy/orm/unitofwork.py
++++ b/lib/sqlalchemy/orm/unitofwork.py
+@@ -207,6 +207,12 @@ class UOWTransaction:
+         # columns which should be included in the update.
+         self.post_update_states = util.defaultdict(lambda: (set(), set()))
+ 
++        # tracks the columns which a post update will set to NULL as a
++        # result of a parent row being deleted.  These columns are
++        # omitted from the regular UPDATE for the affected states so that
++        # only the post update sets them.
++        self.post_update_null_fk_states = util.defaultdict(set)
++
+     @property
+     def has_work(self):
+         return bool(self.states)
+@@ -338,11 +344,13 @@ class UOWTransaction:
+                 self.states[state] = (isdelete, False)
+         return True
+ 
+-    def register_post_update(self, state, post_update_cols):
++    def register_post_update(self, state, post_update_cols, null_fk=False):
+         mapper = state.manager.mapper.base_mapper
+         states, cols = self.post_update_states[mapper]
+         states.add(state)
+         cols.update(post_update_cols)
++        if null_fk:
++            self.post_update_null_fk_states[state].update(post_update_cols)
+ 
+     def _per_mapper_flush_actions(self, mapper):
+         saves = _SaveUpdateAll(self, mapper.base_mapper)

@@ -1,0 +1,141 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..23b7a8f 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -318,11 +318,20 @@ class _DependencyProcessor:
+         )
+         return uow.memo(("reverse_key", process_key), set)
+ 
+-    def _post_update(self, state, uowcommit, related, is_m2o_delete=False):
++    def _post_update(
++        self,
++        state,
++        uowcommit,
++        related,
++        is_m2o_delete=False,
++        skip_regular_update=False,
++    ):
+         for x in related:
+             if not is_m2o_delete or x is not None:
+                 uowcommit.register_post_update(
+-                    state, [r for l, r in self.prop.synchronize_pairs]
++                    state,
++                    [r for l, r in self.prop.synchronize_pairs],
++                    skip_regular_update=skip_regular_update,
+                 )
+                 break
+ 
+@@ -357,6 +366,7 @@ class _OneToManyDP(_DependencyProcessor):
+                     (child_saves, after_save),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
++                    (child_post_updates, parent_deletes),
+                     (before_delete, child_pre_updates),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+@@ -559,7 +569,12 @@ class _OneToManyDP(_DependencyProcessor):
+                                 state, child, None, True, uowcommit, False
+                             )
+                             if self.post_update and child:
+-                                self._post_update(child, uowcommit, [state])
++                                self._post_update(
++                                    child,
++                                    uowcommit,
++                                    [state],
++                                    skip_regular_update=True,
++                                )
+ 
+                     if self.post_update or not self.cascade.delete:
+                         for child in set(history.unchanged).difference(
+@@ -571,7 +586,10 @@ class _OneToManyDP(_DependencyProcessor):
+                                 )
+                                 if self.post_update and child:
+                                     self._post_update(
+-                                        child, uowcommit, [state]
++                                        child,
++                                        uowcommit,
++                                        [state],
++                                        skip_regular_update=True,
+                                     )
+ 
+                     # technically, we can even remove each child from the
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..e582339 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -78,7 +78,10 @@ def _save_obj(base_mapper, states, uowtransaction, single=False):
+         insert = _collect_insert_commands(table, states_to_insert)
+ 
+         update = _collect_update_commands(
+-            uowtransaction, table, states_to_update
++            uowtransaction,
++            table,
++            states_to_update,
++            post_update_only_cols=uowtransaction.post_update_only_cols,
+         )
+ 
+         _emit_update_statements(
+@@ -431,6 +434,7 @@ def _collect_update_commands(
+     bulk=False,
+     use_orm_update_stmt=None,
+     include_bulk_keys=(),
++    post_update_only_cols=None,
+ ):
+     """Identify sets of values to use in UPDATE statements for a
+     list of states.
+@@ -455,6 +459,11 @@ def _collect_update_commands(
+ 
+         pks = mapper._pks_by_table[table]
+ 
++        if post_update_only_cols is not None:
++            skip_cols = post_update_only_cols.get(state, ())
++        else:
++            skip_cols = ()
++
+         if (
+             use_orm_update_stmt is not None
+             and not use_orm_update_stmt._maintain_values_ordering
+@@ -486,6 +495,9 @@ def _collect_update_commands(
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
++                if col in skip_cols:
++                    continue
++
+                 if hasattr(value, "__clause_element__") or isinstance(
+                     value, sql.ClauseElement
+                 ):
+diff --git a/lib/sqlalchemy/orm/unitofwork.py b/lib/sqlalchemy/orm/unitofwork.py
+index bf63aff..bee4d0d 100644
+--- a/lib/sqlalchemy/orm/unitofwork.py
++++ b/lib/sqlalchemy/orm/unitofwork.py
+@@ -207,6 +207,12 @@ class UOWTransaction:
+         # columns which should be included in the update.
+         self.post_update_states = util.defaultdict(lambda: (set(), set()))
+ 
++        # tracks columns which are handled exclusively by the post update
++        # pass for a particular state, and should therefore be omitted from
++        # the regular UPDATE for that state.  Keys are InstanceStates,
++        # values are sets of columns.
++        self.post_update_only_cols = util.defaultdict(set)
++
+     @property
+     def has_work(self):
+         return bool(self.states)
+@@ -338,11 +344,15 @@ class UOWTransaction:
+                 self.states[state] = (isdelete, False)
+         return True
+ 
+-    def register_post_update(self, state, post_update_cols):
++    def register_post_update(
++        self, state, post_update_cols, skip_regular_update=False
++    ):
+         mapper = state.manager.mapper.base_mapper
+         states, cols = self.post_update_states[mapper]
+         states.add(state)
+         cols.update(post_update_cols)
++        if skip_regular_update:
++            self.post_update_only_cols[state].update(post_update_cols)
+ 
+     def _per_mapper_flush_actions(self, mapper):
+         saves = _SaveUpdateAll(self, mapper.base_mapper)

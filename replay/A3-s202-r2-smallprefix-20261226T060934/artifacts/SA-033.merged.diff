@@ -1,0 +1,57 @@
+diff --git a/doc/build/changelog/unreleased_21/13522.rst b/doc/build/changelog/unreleased_21/13522.rst
+new file mode 100644
+index 0000000..d04db16
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13522.rst
+@@ -0,0 +1,12 @@
++.. change::
++    :tags: bug, mysql
++    :tickets: 13522
++
++    The pymysql, aiomysql and asyncmy dialects now consider the PyMySQL
++    ``InternalError`` message "Packet sequence number wrong - got N expected M"
++    to be a disconnect condition.  This error is emitted by a server or a proxy
++    such as MySQL Router when it sends an error to an idle pooled connection;
++    it is now detected by :meth:`.Dialect.is_disconnect` so that the connection
++    is invalidated and replaced, including when
++    :paramref:`_sa.create_engine.pool_pre_ping` is in use.  The mysqldb
++    (mysqlclient) dialect does not treat this message as a disconnect.
+diff --git a/lib/sqlalchemy/dialects/mysql/pymysql.py b/lib/sqlalchemy/dialects/mysql/pymysql.py
+index 6e41352..e598bfd 100644
+--- a/lib/sqlalchemy/dialects/mysql/pymysql.py
++++ b/lib/sqlalchemy/dialects/mysql/pymysql.py
+@@ -50,6 +50,7 @@ to the pymysql driver as well.
+ 
+ from __future__ import annotations
+ 
++import re
+ from typing import Any
+ from typing import Literal
+ from typing import Optional
+@@ -71,6 +72,15 @@ if TYPE_CHECKING:
+     from ...engine.url import URL
+ 
+ 
++_pymysql_packet_sequence_re = re.compile(
++    # a server or proxy such as MySQL Router may send an error to an idle
++    # connection, which pymysql reports as
++    # "Packet sequence number wrong - got N expected M"
++    r"packet sequence number wrong - got \d+ expected \d+",
++    re.IGNORECASE,
++)
++
++
+ def _connection_ping_reconnects_true(connection_cls: Type[Any]) -> bool:
+     """Given a Connection class like pymysql.Connection, aiomysql.Connection,
+     asyncmy.Connection, inspect the ping() method and determine if it
+@@ -174,7 +184,9 @@ class MySQLDialect_pymysql(MySQLDialect_mysqldb):
+         elif isinstance(e, self.loaded_dbapi.Error):
+             str_e = str(e).lower()
+             return (
+-                "already closed" in str_e or "connection was killed" in str_e
++                "already closed" in str_e
++                or "connection was killed" in str_e
++                or bool(_pymysql_packet_sequence_re.search(str_e))
+             )
+         else:
+             return False

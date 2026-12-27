@@ -1,0 +1,45 @@
+diff --git a/lib/sqlalchemy/orm/relationships.py b/lib/sqlalchemy/orm/relationships.py
+index d0f1a13..9e31720 100644
+--- a/lib/sqlalchemy/orm/relationships.py
++++ b/lib/sqlalchemy/orm/relationships.py
+@@ -1921,15 +1921,37 @@ class RelationshipProperty(
+                 list if is_write_only or is_dynamic else self.collection_class
+             )
+ 
++            # a custom collection class is usually based on one of the plain
++            # builtin collection types (dict, list, set).  The plain type is
++            # also accepted as the default_factory, as a collection of that
++            # type is adapted to the configured collection class when it's
++            # assigned to the attribute; see _CollectionAttributeImpl.set().
++            plain_collection_type = util.duck_type_collection(
++                expected_default_factory
++            )
++
+             if (
+-                self._attribute_options.dataclasses_default_factory
+-                is not expected_default_factory
++                plain_collection_type is not None
++                and plain_collection_type is not expected_default_factory
++            ):
++                accepted_default_factories = (
++                    expected_default_factory,
++                    plain_collection_type,
++                )
++            else:
++                accepted_default_factories = (expected_default_factory,)
++
++            if not any(
++                factory is self._attribute_options.dataclasses_default_factory
++                for factory in accepted_default_factories
+             ):
+                 raise sa_exc.ArgumentError(
+                     "For relationship "
+                     f"{self._format_as_string(cls, key)} using "
+                     "dataclass options, default_factory must be exactly "
+-                    f"{expected_default_factory}"
++                    + " or ".join(
++                        str(factory) for factory in accepted_default_factories
++                    )
+                 )
+ 
+     @util.preload_module("sqlalchemy.orm.mapper")

@@ -1,0 +1,53 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 9bd9163..0f2956d 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -1267,6 +1267,23 @@ class SelectLabelStyle(Enum):
+ LABEL_STYLE_DEFAULT = LABEL_STYLE_DISAMBIGUATE_ONLY
+ 
+ 
++def _derive_flat_join_name(
++    name: str, element_name: Optional[str]
++) -> Optional[str]:
++    """Derive the name to use for an element of a "flat" join.
++
++    An element that has no name of its own, such as an anonymous alias,
++    carries an anonymous label as its name.  In that case return ``None``
++    so that a new anonymous name is generated for the element, rather than
++    embedding the anonymous name's internal placeholder into the new name.
++
++    """
++    if element_name is None or isinstance(element_name, _anonymous_label):
++        return None
++    else:
++        return f"{name}_{element_name}"
++
++
+ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+     """Represent a ``JOIN`` construct between two
+     :class:`_expression.FromClause`
+@@ -1662,18 +1679,16 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+         if flat:
+             if isinstance(self.left, (FromGrouping, Join)):
+                 left_name = name  # will recurse
++            elif name and isinstance(self.left, NamedFromClause):
++                left_name = _derive_flat_join_name(name, self.left.name)
+             else:
+-                if name and isinstance(self.left, NamedFromClause):
+-                    left_name = f"{name}_{self.left.name}"
+-                else:
+-                    left_name = name
++                left_name = name
+             if isinstance(self.right, (FromGrouping, Join)):
+                 right_name = name  # will recurse
++            elif name and isinstance(self.right, NamedFromClause):
++                right_name = _derive_flat_join_name(name, self.right.name)
+             else:
+-                if name and isinstance(self.right, NamedFromClause):
+-                    right_name = f"{name}_{self.right.name}"
+-                else:
+-                    right_name = name
++                right_name = name
+             left_a, right_a = (
+                 self.left._anonymous_fromclause(name=left_name, flat=flat),
+                 self.right._anonymous_fromclause(name=right_name, flat=flat),

@@ -1,0 +1,37 @@
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 26563b3..4ca1c34 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -400,7 +400,9 @@ class URL(NamedTuple):
+ 
+     def update_query_pairs(
+         self,
+-        key_value_pairs: Iterable[Tuple[str, Union[str, List[str]]]],
++        key_value_pairs: Iterable[
++            Tuple[str, Union[str, List[str], Tuple[str, ...]]]
++        ],
+         append: bool = False,
+     ) -> URL:
+         """Return a new :class:`_engine.URL` object with the
+@@ -422,7 +424,8 @@ class URL(NamedTuple):
+             'postgresql+psycopg2://user:pass@host/dbname?alt_host=host1&alt_host=host2&ssl_cipher=%2Fpath%2Fto%2Fcrt'
+ 
+         :param key_value_pairs: A sequence of tuples containing two strings
+-         each.
++         each.  The value may also be a sequence of strings, which will be
++         combined with other values for the same key into a single tuple.
+ 
+         :param append: if True, parameters in the existing query string will
+          not be removed; new parameters will be in addition to those present.
+@@ -447,7 +450,10 @@ class URL(NamedTuple):
+         for key, value in key_value_pairs:
+             if key in new_keys:
+                 new_keys[key] = util.to_list(new_keys[key])
+-                cast("List[str]", new_keys[key]).append(cast(str, value))
++                if isinstance(value, (list, tuple)):
++                    cast("List[str]", new_keys[key]).extend(value)
++                else:
++                    cast("List[str]", new_keys[key]).append(cast(str, value))
+             else:
+                 new_keys[key] = (
+                     list(value) if isinstance(value, (list, tuple)) else value

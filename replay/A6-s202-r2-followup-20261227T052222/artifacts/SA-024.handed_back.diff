@@ -1,0 +1,45 @@
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index eecfb39..5112d7c 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -171,12 +171,24 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         self._has_events = _has_events or (
+             _has_events is None and engine._has_events
+         )
++        self._allow_class_events = _has_events is not False
+ 
+         self._execution_options = engine._execution_options
+ 
+         if self._has_events or self.engine._has_events:
+             self.dispatch.engine_connect(self)
+ 
++    @property
++    def _has_events(self) -> bool:
++        return self.__dict__.get("_has_events", False) or (
++            self.__dict__.get("_allow_class_events", True)
++            and getattr(self.__class__, "_has_class_events", False)
++        )
++
++    @_has_events.setter
++    def _has_events(self, value: bool) -> None:
++        self.__dict__["_has_events"] = value
++
+     # this can be assigned differently via
+     # characteristics.LoggingTokenCharacteristic
+     _message_formatter: Any = None
+diff --git a/lib/sqlalchemy/engine/events.py b/lib/sqlalchemy/engine/events.py
+index 899f438..54b8b72 100644
+--- a/lib/sqlalchemy/engine/events.py
++++ b/lib/sqlalchemy/engine/events.py
+@@ -157,7 +157,10 @@ class ConnectionEvents(event.Events[ConnectionEventsTarget]):
+             event_key.identifier,
+             event_key._listen_fn,
+         )
+-        target._has_events = True
++        if isinstance(target, type) and issubclass(target, Connection):
++            target._has_class_events = True
++        else:
++            target._has_events = True
+ 
+         if not retval:
+             if identifier == "before_execute":

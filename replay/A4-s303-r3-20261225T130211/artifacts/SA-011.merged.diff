@@ -1,0 +1,18 @@
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..8b8cf0a 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2087,6 +2087,13 @@ class MSSQLCompiler(compiler.SQLCompiler):
+     def visit_pow_func(self, fn, **kw):
+         return f"POWER{self.function_argspec(fn)}"
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def visit_concat_op_expression_clauselist(
+         self, clauselist, operator, **kw
+     ):

@@ -1,0 +1,15 @@
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 5c45614..9551ecd 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -565,7 +565,9 @@ class URL(NamedTuple):
+ 
+         """
+ 
+-        if not set(names).intersection(self.query):
++        names = set(names)
++
++        if not names.intersection(self.query):
+             return self
+ 
+         return URL(

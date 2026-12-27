@@ -1,0 +1,18 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/pymysql.py b/lib/sqlalchemy/dialects/mysql/pymysql.py
+index 6e41352..860106b 100644
+--- a/lib/sqlalchemy/dialects/mysql/pymysql.py
++++ b/lib/sqlalchemy/dialects/mysql/pymysql.py
+@@ -173,6 +173,13 @@ class MySQLDialect_pymysql(MySQLDialect_mysqldb):
+             return True
+         elif isinstance(e, self.loaded_dbapi.Error):
+             str_e = str(e).lower()
++            if "packet sequence number wrong" in str_e:
++                # pymysql raises InternalError when a server or a proxy such
++                # as MySQL Router has sent an error to an idle connection;
++                # the connection can no longer be used.  MySQLdb does not
++                # raise this error, so this check is not part of
++                # MySQLDialect.is_disconnect.
++                return isinstance(e, self.loaded_dbapi.InternalError)
+             return (
+                 "already closed" in str_e or "connection was killed" in str_e
+             )

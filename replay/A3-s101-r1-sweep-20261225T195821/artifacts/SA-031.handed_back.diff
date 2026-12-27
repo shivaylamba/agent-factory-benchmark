@@ -1,0 +1,36 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index bc787cf..c8132e7 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6131,11 +6131,16 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        setup_join_froms = set(
++            _from_objects(*[elem[0] for elem in self._setup_joins])
++        )
++
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                setup_join_froms,
++                self._from_obj,
+             )
+         )
+ 
+@@ -6153,6 +6158,13 @@ class Select(
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            # a join that was created by replacing the target of a
++            # _setup_joins entry is already part of the statement via
++            # _setup_joins; adding it to _from_obj as well would cause
++            # it to render twice in the FROM clause.
++            .difference(
++                new_froms[f] for f in setup_join_froms if f in new_froms
++            )
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

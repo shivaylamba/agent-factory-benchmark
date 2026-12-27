@@ -1,0 +1,70 @@
+diff --git a/lib/sqlalchemy/dialects/oracle/base.py b/lib/sqlalchemy/dialects/oracle/base.py
+index 4013d34..139120b 100644
+--- a/lib/sqlalchemy/dialects/oracle/base.py
++++ b/lib/sqlalchemy/dialects/oracle/base.py
+@@ -1805,7 +1805,7 @@ class OracleCompiler(compiler.SQLCompiler):
+             )
+ 
+     def visit_aggregate_strings_func(self, fn, **kw):
+-        return super().visit_aggregate_strings_func(
++        return self._visit_aggregate_strings_func(
+             fn, use_function_name="LISTAGG", **kw
+         )
+ 
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 9be6d0d..b7eb2d0 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -2383,7 +2383,7 @@ class PGCompiler(compiler.SQLCompiler):
+         return value
+ 
+     def visit_aggregate_strings_func(self, fn, **kw):
+-        return super().visit_aggregate_strings_func(
++        return self._visit_aggregate_strings_func(
+             fn, use_function_name="string_agg", **kw
+         )
+ 
+diff --git a/lib/sqlalchemy/dialects/sqlite/base.py b/lib/sqlalchemy/dialects/sqlite/base.py
+index fa3f23d..29bf11b 100644
+--- a/lib/sqlalchemy/dialects/sqlite/base.py
++++ b/lib/sqlalchemy/dialects/sqlite/base.py
+@@ -1520,7 +1520,7 @@ class SQLiteCompiler(compiler.SQLCompiler):
+         return "length%s" % self.function_argspec(fn)
+ 
+     def visit_aggregate_strings_func(self, fn, **kw):
+-        return super().visit_aggregate_strings_func(
++        return self._visit_aggregate_strings_func(
+             fn, use_function_name="group_concat", **kw
+         )
+ 
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 49569ee..0c98157 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -3073,7 +3073,13 @@ class SQLCompiler(Compiled):
+             self.process(element.aggregate_order_by, **kw),
+         )
+ 
+-    def visit_aggregate_strings_func(self, fn, *, use_function_name, **kw):
++    def visit_aggregate_strings_func(self, fn, **kw):
++        raise exc.CompileError(
++            "%s dialect does not support the aggregate_strings function"
++            % self.dialect.name
++        )
++
++    def _visit_aggregate_strings_func(self, fn, use_function_name, **kw):
+         # aggreagate_order_by attribute is present if visit_function
+         # gave us a Function with aggregate_orderby_inline() as the inner
+         # contents
+@@ -6910,6 +6916,11 @@ class StrSQLCompiler(SQLCompiler):
+     def get_select_precolumns(self, select: Select[Any], **kw: Any) -> str:
+         return "DISTINCT " if select._distinct else ""
+ 
++    def visit_aggregate_strings_func(self, fn, **kw):
++        return self._visit_aggregate_strings_func(
++            fn, use_function_name=fn.name, **kw
++        )
++
+     def _fallback_column_name(self, column):
+         return "<name unknown>"
+ 

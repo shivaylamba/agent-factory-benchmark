@@ -1,0 +1,64 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..2ba5a17 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -357,6 +357,9 @@ class _OneToManyDP(_DependencyProcessor):
+                     (child_saves, after_save),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
++                    (before_delete, child_saves),
++                    (before_delete, child_post_updates),
++                    (child_post_updates, parent_deletes),
+                     (before_delete, child_pre_updates),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+@@ -418,13 +421,15 @@ class _OneToManyDP(_DependencyProcessor):
+                         [
+                             (before_delete, child_pre_updates),
+                             (child_pre_updates, delete_parent),
++                            (child_pre_updates, child_action),
+                         ]
+                     )
+                 else:
+                     uow.dependencies.update(
+                         [
+-                            (before_delete, child_pre_updates),
+-                            (child_pre_updates, delete_parent),
++                            (before_delete, child_action),
++                            (before_delete, child_post_updates),
++                            (child_post_updates, delete_parent),
+                         ]
+                     )
+         elif not isdelete:
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..b29b67b 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -468,6 +468,17 @@ def _collect_update_commands(
+ 
+         propkey_to_col = mapper._propkey_to_col[table]
+ 
++        if uowtransaction is not None and state is not None:
++            post_update_states, post_update_cols = (
++                uowtransaction.post_update_states[
++                    state.manager.mapper.base_mapper
++                ]
++            )
++            if state not in post_update_states:
++                post_update_cols = ()
++        else:
++            post_update_cols = ()
++
+         if bulk:
+             # keys here are mapped attribute keys, so
+             # look at mapper attribute keys for pk
+@@ -486,6 +497,9 @@ def _collect_update_commands(
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
++                if col in post_update_cols:
++                    continue
++
+                 if hasattr(value, "__clause_element__") or isinstance(
+                     value, sql.ClauseElement
+                 ):

@@ -1,0 +1,41 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..4c9ea56 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -1664,14 +1664,34 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+                 left_name = name  # will recurse
+             else:
+                 if name and isinstance(self.left, NamedFromClause):
+-                    left_name = f"{name}_{self.left.name}"
++                    left_name = self.left.name
++                    if left_name is None or isinstance(
++                        left_name, _anonymous_label
++                    ):
++                        # element has no name of its own, e.g. it is itself
++                        # an anonymous alias; give it a new anonymous name
++                        # rather than one derived from the anonymous
++                        # placeholder
++                        left_name = None
++                    else:
++                        left_name = f"{name}_{left_name}"
+                 else:
+                     left_name = name
+             if isinstance(self.right, (FromGrouping, Join)):
+                 right_name = name  # will recurse
+             else:
+                 if name and isinstance(self.right, NamedFromClause):
+-                    right_name = f"{name}_{self.right.name}"
++                    right_name = self.right.name
++                    if right_name is None or isinstance(
++                        right_name, _anonymous_label
++                    ):
++                        # element has no name of its own, e.g. it is itself
++                        # an anonymous alias; give it a new anonymous name
++                        # rather than one derived from the anonymous
++                        # placeholder
++                        right_name = None
++                    else:
++                        right_name = f"{name}_{right_name}"
+                 else:
+                     right_name = name
+             left_a, right_a = (

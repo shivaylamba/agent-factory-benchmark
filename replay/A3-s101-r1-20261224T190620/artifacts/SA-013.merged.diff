@@ -1,0 +1,54 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 0dcef4d..ee5737f 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5013,15 +5013,25 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             )
+         return query
+ 
++    # PostgreSQL 18 temporal foreign keys mark the last column of either
++    # column list with the PERIOD keyword, e.g.
++    # "FOREIGN KEY (a, PERIOD b) REFERENCES t(c, PERIOD d)".  The keyword is
++    # not part of the column name and is removed from the parsed lists.
++    _fk_period_regex = re.compile(r"(^|,)(\s*)PERIOD\s+")
++
+     @util.memoized_property
+     def _fk_regex_pattern(self):
+         # optionally quoted token
+         qtoken = r'(?:"(?:[^"]|"")+"|[\w]+?)'
+ 
++        # a column token, which may be preceded by the PERIOD keyword used by
++        # PostgreSQL 18 temporal foreign keys
++        ptoken = rf"(?:PERIOD +)?{qtoken}"
++
+         # https://www.postgresql.org/docs/current/static/sql-createtable.html
+         return re.compile(
+             r"FOREIGN KEY \((.*?)\) "
+-            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{qtoken}(?: *, *)?)+)\)"  # noqa: E501
++            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{ptoken}(?: *, *)?)+)\)"  # noqa: E501
+             r"[\s]?(MATCH (FULL|PARTIAL|SIMPLE)+)?"
+             r"[\s]?(?:ON (UPDATE|DELETE) "
+             r"(CASCADE|RESTRICT|NO ACTION|"
+@@ -5053,6 +5063,13 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             initially,
+         ) = m
+ 
++        constrained_columns = self._fk_period_regex.sub(
++            r"\1\2", constrained_columns
++        )
++        referred_columns = self._fk_period_regex.sub(
++            r"\1\2", referred_columns
++        )
++
+         onupdate = (
+             upddelval1
+             if upddelkey1 == "UPDATE"
+@@ -5896,6 +5913,8 @@ class _NamedTypeLoader:
+     ) -> None:
+         self.dialect = dialect
+         self.connection = connection
++
++
+         self.kw = kw
+ 
+     @util.memoized_property

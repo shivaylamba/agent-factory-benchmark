@@ -1,0 +1,46 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/asyncpg.py b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+index 24b04a8..3391784 100644
+--- a/lib/sqlalchemy/dialects/postgresql/asyncpg.py
++++ b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+@@ -893,6 +893,10 @@ class AsyncAdapt_asyncpg_connection(
+             )
+             await self._transaction.start()
+         except Exception as error:
++            # the transaction failed to start; don't retain it so that a
++            # subsequent rollback doesn't raise InterfaceError and mask
++            # the original error
++            self._transaction = None
+             self._handle_exception(error)
+ 
+     async def _call_and_discard(self, fn: Callable[[], Awaitable[Any]]):
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 847411f..22c82bd 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -1257,12 +1257,22 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         """
+ 
+-        if self._transaction:
+-            self._transaction.close()
+-            skip_reset = True
++        try:
++            if self._transaction:
++                self._transaction.close()
++                skip_reset = True
++            else:
++                skip_reset = False
++        except BaseException:
++            # the rollback failed; still close the connection and return
++            # it to the pool.  The pool will attempt a reset, which if it
++            # fails will invalidate only this connection.
++            self._close_impl(skip_reset=False)
++            raise
+         else:
+-            skip_reset = False
++            self._close_impl(skip_reset=skip_reset)
+ 
++    def _close_impl(self, skip_reset: bool) -> None:
+         if self._dbapi_connection is not None:
+             conn = self._dbapi_connection
+ 

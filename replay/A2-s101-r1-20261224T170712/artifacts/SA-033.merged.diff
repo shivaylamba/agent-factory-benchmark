@@ -1,0 +1,46 @@
+diff --git a/doc/build/changelog/unreleased_21/13509.rst b/doc/build/changelog/unreleased_21/13509.rst
+new file mode 100644
+index 0000000..8612688
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13509.rst
+@@ -0,0 +1,18 @@
++.. change::
++    :tags: bug, mysql
++    :tickets: 13509
++
++    Added detection of the PyMySQL ``InternalError`` message "Packet sequence
++    number wrong - got X expected Y" to the disconnect detection used by the
++    ``pymysql``, ``aiomysql`` and ``asyncmy`` dialects.  This error is
++    emitted by the driver when a server or a proxy such as MySQL Router sends
++    an error to an idle pooled connection, and is now classified as a
++    disconnect so that :paramref:`_sa.create_engine.pool_pre_ping` as well as
++    pool invalidation will discard and replace the connection rather than
++    raising the error to the application.  The ``mysqldb`` dialect continues
++    to not treat this message as a disconnect, as that driver does not emit
++    it.
++
++    .. seealso::
++
++        :ref:`pool_disconnects`
+diff --git a/lib/sqlalchemy/dialects/mysql/pymysql.py b/lib/sqlalchemy/dialects/mysql/pymysql.py
+index 6e41352..ebbb600 100644
+--- a/lib/sqlalchemy/dialects/mysql/pymysql.py
++++ b/lib/sqlalchemy/dialects/mysql/pymysql.py
+@@ -174,7 +174,16 @@ class MySQLDialect_pymysql(MySQLDialect_mysqldb):
+         elif isinstance(e, self.loaded_dbapi.Error):
+             str_e = str(e).lower()
+             return (
+-                "already closed" in str_e or "connection was killed" in str_e
++                "already closed" in str_e
++                or "connection was killed" in str_e
++                # a server or proxy such as MySQL Router may send an error
++                # to an idle pooled connection, which is then reported by
++                # pymysql as an InternalError on next use; this indicates
++                # the connection is no longer usable.
++                or (
++                    isinstance(e, self.loaded_dbapi.InternalError)
++                    and "packet sequence number wrong" in str_e
++                )
+             )
+         else:
+             return False

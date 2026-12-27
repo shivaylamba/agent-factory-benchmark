@@ -1,0 +1,56 @@
+diff --git a/lib/sqlalchemy/orm/relationships.py b/lib/sqlalchemy/orm/relationships.py
+index d0f1a13..f2c7af8 100644
+--- a/lib/sqlalchemy/orm/relationships.py
++++ b/lib/sqlalchemy/orm/relationships.py
+@@ -1917,19 +1917,45 @@ class RelationshipProperty(
+             # write only / dynamic relationships have no collection_class,
+             # however they accept a list of objects when assigned, so
+             # ``list`` is the expected default_factory for these
+-            expected_default_factory = (
+-                list if is_write_only or is_dynamic else self.collection_class
+-            )
++            if is_write_only or is_dynamic:
++                expected_default_factory = list
++                plain_collection_type = None
++            else:
++                expected_default_factory = self.collection_class
++
++                if isinstance(expected_default_factory, type):
++                    plain_collection_type = util.duck_type_collection(
++                        expected_default_factory
++                    )
++                elif expected_default_factory is not None:
++                    plain_collection_type = util.duck_type_collection(
++                        expected_default_factory()
++                    )
++                else:
++                    plain_collection_type = None
+ 
++            expected_default_factory_types = (expected_default_factory,)
+             if (
+-                self._attribute_options.dataclasses_default_factory
+-                is not expected_default_factory
++                plain_collection_type is not None
++                and plain_collection_type is not expected_default_factory
++            ):
++                expected_default_factory_types += (plain_collection_type,)
++                expected_default_factory_msg = (
++                    f"{expected_default_factory} or "
++                    f"{plain_collection_type}"
++                )
++            else:
++                expected_default_factory_msg = f"{expected_default_factory}"
++
++            if not any(
++                self._attribute_options.dataclasses_default_factory is factory
++                for factory in expected_default_factory_types
+             ):
+                 raise sa_exc.ArgumentError(
+                     "For relationship "
+                     f"{self._format_as_string(cls, key)} using "
+                     "dataclass options, default_factory must be exactly "
+-                    f"{expected_default_factory}"
++                    f"{expected_default_factory_msg}"
+                 )
+ 
+     @util.preload_module("sqlalchemy.orm.mapper")

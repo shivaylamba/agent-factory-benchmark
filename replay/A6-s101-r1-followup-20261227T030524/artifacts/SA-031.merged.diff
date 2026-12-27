@@ -1,0 +1,53 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 343d511..28f32e4 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6127,11 +6127,21 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        setup_joins = list(self._setup_joins)
++        raw_columns = list(self._raw_columns)
++        for memoized in self._memoized_select_entities:
++            setup_joins.extend(memoized._setup_joins)
++            raw_columns.extend(memoized._raw_columns)
++
+         all_the_froms = set(
+             itertools.chain(
+-                _from_objects(*self._raw_columns),
++                _from_objects(*raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                _from_objects(*[elem[0] for elem in setup_joins]),
++                _from_objects(
++                    *[elem[2] for elem in setup_joins if elem[2] is not None]
++                ),
++                _from_objects(*self._from_obj),
+             )
+         )
+ 
+@@ -6145,10 +6155,24 @@ class Select(
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
++
++        # a Join that is the target or left side of a setup join is
++        # rendered as part of that join, so don't add it to _from_obj
++        # separately.
++        setup_join_froms = {
++            new_froms.get(elem[0], elem[0]) for elem in setup_joins
++        }
++        setup_join_froms.update(
++            new_froms.get(elem[2], elem[2])
++            for elem in setup_joins
++            if elem[2] is not None
++        )
++
+         add_froms = (
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(setup_join_froms)
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

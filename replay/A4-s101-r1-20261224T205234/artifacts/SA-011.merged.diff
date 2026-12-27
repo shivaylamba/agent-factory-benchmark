@@ -1,0 +1,40 @@
+diff --git a/doc/build/changelog/unreleased_21/SA-011.rst b/doc/build/changelog/unreleased_21/SA-011.rst
+new file mode 100644
+index 0000000..bbd65b1
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/SA-011.rst
+@@ -0,0 +1,11 @@
++.. change::
++    :tags: bug, mssql
++    :tickets: SA-011
++
++    Fixed true division on SQL Server so that the fractional part of the
++    divisor is no longer lost.  The divisor was previously rendered using
++    ``CAST(... AS NUMERIC)``, which implies a scale of zero on SQL Server and
++    therefore truncated any fraction, particularly for SQL functions whose
++    return type is not known such as ``func.nullif()``.  The divisor is now
++    promoted to a decimal value using the same ``+ 0.0`` rendering that the
++    SQLite dialect uses, e.g. ``t.i / (t.i + 0.0)``.
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..274d140 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2098,6 +2098,18 @@ class MSSQLCompiler(compiler.SQLCompiler):
+             self.process(binary.right, **kw),
+         )
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        # SQL Server's "/" operator performs integer division when both
++        # operands are integers, and CAST(x AS NUMERIC) implies a scale of
++        # zero, truncating any fractional part of the divisor.  Promote the
++        # divisor to a decimal value using an implicit cast instead, as the
++        # SQLite dialect does.
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def visit_true(self, expr, **kw):
+         return "1"
+ 

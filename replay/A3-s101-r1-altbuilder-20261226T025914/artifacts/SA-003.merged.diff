@@ -1,0 +1,21 @@
+diff --git a/lib/sqlalchemy/orm/strategies.py b/lib/sqlalchemy/orm/strategies.py
+index 403f81e..2c0b7be 100644
+--- a/lib/sqlalchemy/orm/strategies.py
++++ b/lib/sqlalchemy/orm/strategies.py
+@@ -1287,11 +1287,15 @@ class _LoadLazyAttribute:
+                 "contains additional criteria; please use eager loading "
+                 "for this case"
+             )
++        # the criteria themselves can't be serialized; when they were
++        # present they are dropped here.  "None" is also used for the
++        # no-criteria case so that the unpickled object carries the same
++        # state it had before pickling, and won't warn when pickled again.
+         return {
+             "key": self.key,
+             "strategy_key": self.strategy_key,
+             "loadopt": self.loadopt,
+-            "extra_criteria": (),
++            "extra_criteria": None,
+         }
+ 
+     def __call__(self, state, passive=attributes.PASSIVE_OFF):

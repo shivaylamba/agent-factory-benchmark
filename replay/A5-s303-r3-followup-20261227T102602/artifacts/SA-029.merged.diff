@@ -1,0 +1,58 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..51f3b29 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -358,6 +358,7 @@ class _OneToManyDP(_DependencyProcessor):
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
+                     (before_delete, child_pre_updates),
++                    (child_post_updates, parent_deletes),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+                 ]
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..2b6e44d 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -77,8 +77,15 @@ def _save_obj(base_mapper, states, uowtransaction, single=False):
+             continue
+         insert = _collect_insert_commands(table, states_to_insert)
+ 
++        post_update_states, post_update_cols = (
++            uowtransaction.post_update_states.get(base_mapper, ((), ()))
++        )
+         update = _collect_update_commands(
+-            uowtransaction, table, states_to_update
++            uowtransaction,
++            table,
++            states_to_update,
++            post_update_states=post_update_states,
++            post_update_cols=post_update_cols,
+         )
+ 
+         _emit_update_statements(
+@@ -431,6 +438,8 @@ def _collect_update_commands(
+     bulk=False,
+     use_orm_update_stmt=None,
+     include_bulk_keys=(),
++    post_update_states=None,
++    post_update_cols=None,
+ ):
+     """Identify sets of values to use in UPDATE statements for a
+     list of states.
+@@ -486,6 +495,15 @@ def _collect_update_commands(
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
++                if (
++                    post_update_cols
++                    and state in post_update_states
++                    and col in post_update_cols
++                ):
++                    # the post_update statement will set this column;
++                    # don't also include it in the regular UPDATE
++                    continue
++
+                 if hasattr(value, "__clause_element__") or isinstance(
+                     value, sql.ClauseElement
+                 ):

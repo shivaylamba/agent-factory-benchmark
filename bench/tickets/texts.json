@@ -1,0 +1,138 @@
+{
+ "37c484667": {
+  "title": "SQLite constraint names are lost when DDL spans several lines",
+  "body": "Reflecting a SQLite table whose CREATE TABLE statement was written by hand over several lines gives None for constraint names.\n\n    CREATE TABLE t (\n        id INTEGER NOT NULL,\n        x INTEGER,\n        CONSTRAINT my_pk\n            PRIMARY KEY (id),\n        CONSTRAINT my_uq\n            UNIQUE (x),\n        CONSTRAINT my_fk\n            FOREIGN KEY (x)\n            REFERENCES a1 (id)\n            ON DELETE CASCADE\n            DEFERRABLE\n            INITIALLY DEFERRED\n    )\n\nThe inspector should report the names my_pk, my_uq and my_fk, and the foreign key options (ondelete, deferrable, initially), exactly as it does when each constraint is written on one line. ON UPDATE should behave the same way."
+ },
+ "c8a6d9ebe": {
+  "title": "MySQL table options render in a different order from run to run",
+  "body": "CREATE TABLE statements for MySQL and MariaDB do not always render table options (ENGINE, CHARSET, ROW_FORMAT, KEY_BLOCK_SIZE and so on) in the same order. The order changes between Python processes, which makes generated DDL hard to compare.\n\nThe options should render in the order in which the mysql_* arguments were passed to Table. For example mysql_engine, mysql_charset, mysql_row_format, mysql_key_block_size gives \"ENGINE=InnoDB CHARSET=utf8 ROW_FORMAT=DYNAMIC KEY_BLOCK_SIZE=1024\", and passing them in the reverse order gives the reverse. Options that already have a required position relative to one another must keep it."
+ },
+ "0be8efc7a": {
+  "title": "Spurious warning when an unpickled ORM object is pickled again",
+  "body": "Load an object with an instance-level lazy loader in effect, for example by using the raiseload(\"*\") option, then pickle it, unpickle it, and pickle the result again. The second pickling emits the warning \"Can't reliably serialize a lazyload() option that contains additional criteria\", although the option never had any criteria.\n\nAn object should be able to cross any number of serialization boundaries without that warning. The state of the instance-level loader after unpickling should match its state before pickling, and raiseload should still apply to the unpickled object. A loader that really does have additional criteria should still warn the first time; the criteria are dropped at that point, so pickling the result again should not warn."
+ },
+ "62e7de3e5": {
+  "title": "Alias of an aliased CTE renders invalid SQL",
+  "body": "Calling alias() on a CTE that is itself the result of CTE.alias() produces SQL that selects from a name missing from the WITH clause.\n\n    c = select(t.c.x).cte(\"c\")\n    a1 = c.alias(\"a1\")\n    a2 = a1.alias(\"a2\")\n    print(select(a2.c.x))\n\nExpected: \"WITH c AS (SELECT t.x AS x FROM t) SELECT a2.x FROM c AS a2\". The FROM clause currently names a1 instead of c. The same applies to longer chains of aliases, to anonymous aliases, to recursive CTEs and to nesting CTEs. Selecting from several of the aliases at once should render the WITH entry once, with each alias referring to it."
+ },
+ "3d51a6b47": {
+  "title": "aliased(name=..., flat=True) against a join of anonymous aliases gives unusable SQL",
+  "body": "When an entity is mapped to a join of two anonymously named table aliases, aliased(Entity, name=\"pp\", flat=True) builds names for the parts of the join out of the internal placeholder of the anonymous names, and the resulting SQL cannot be used.\n\n    p_a = point.alias()\n    pd_a = point_detail.alias()\n    # Point is mapped to p_a.join(pd_a, p_a.c.id == pd_a.c.pid)\n    select(aliased(Point, name=\"pp\", flat=True))\n\nAn element of the join that has no name of its own should get an anonymous alias: \"... FROM point AS anon_1 JOIN point_detail AS anon_2 ON anon_1.id = anon_2.pid\". Elements that do have a name should continue to be named as they are today."
+ },
+ "d2b1c0b9b": {
+  "title": "Let composite() generate column names from a template",
+  "body": "Mapping the same dataclass composite twice on one class, such as a home address and a work address, means writing out a mapped_column() for every field only to give the columns different names. Please add a column_template parameter to composite().\n\n    home_address: Mapped[Address] = composite(Address, column_template=\"home_%s\", default=None)\n\nWith fields street and city this creates the columns home_street and home_city. Requirements:\n\n1. The template applies only to fields that have no explicit column name. composite(Address, mapped_column(\"shipping_country_code\"), column_template=\"shipping_%s\") uses the given name for the first field and the template for the rest.\n\n2. The template must contain exactly one %s placeholder. Anything else, for example \"person\", \"person_%s_%s\" or \"%(name)s\", raises ArgumentError as soon as composite() is called, with a message containing \"is not a valid template\".\n\n3. If the composite class is not a dataclass, mapping raises ArgumentError with the message \"column_template is only supported when composite_class is a dataclass\".\n\n4. A generated name that collides with the name or key of another column in the class raises the usual DuplicateColumnError from Table (\"A column with name 'home_street' is already present in table 'person'\"), wherever the other column appears in the class body."
+ },
+ "1b041368a": {
+  "title": "Values given with params() are ignored when compiling with literal_binds",
+  "body": "Values established with the params() method of a statement are missing when the statement is compiled with literal_binds. NULL is rendered instead, with a warning.\n\n    stmt = select(t.c.id).where(t.c.id == bindparam(\"x\")).params(x=5)\n    print(stmt.compile(compile_kwargs={\"literal_binds\": True}))\n\nExpected: \"SELECT t.id FROM t WHERE t.id = 5\". This should also hold when the bound parameter has its own value (the params() value wins), for expanding IN parameters, for params() called on a subquery, and for compound selects such as union(). When both an enclosing statement and a subquery give a value for the same parameter, the outer one takes precedence."
+ },
+ "975ffa7d7": {
+  "title": "Setting logging_token to None raises AttributeError",
+  "body": "connection.execution_options(logging_token=None) raises AttributeError if no logging token was set on that connection before. An empty string does the same. It also happens when the option is set to None or \"\" on the Engine, and when a token is reset to None a second time.\n\nAll of these should simply leave the connection logging without a token, and setting a real token afterwards should work normally."
+ },
+ "5479e0ee8": {
+  "title": "MutableDict |= and MutableList *= are not saved",
+  "body": "In-place |= on a MutableDict attribute and in-place *= on a MutableList attribute change the value in memory but the change is never flushed.\n\n    f1.data |= {\"a\": \"z\", \"c\": \"d\"}\n    session.commit()\n    # f1.data still has the old value after the commit\n\n    f2.data *= 2\n    session.commit()\n    # likewise\n\nBoth should be detected as changes, like the other in-place operators of the mutable extension. Multiplying a list by 0 should save an empty list."
+ },
+ "7e80ddda2": {
+  "title": "str() of a statement using aggregate_strings raises TypeError",
+  "body": "Stringifying a statement that uses func.aggregate_strings() fails with TypeError.\n\n    print(select(func.aggregate_strings(t.c.value, \",\")))\n\nIt should render the function under its own name, as in \"SELECT aggregate_strings(t.value, <separator>) AS aggregate_strings_1 FROM t\". With aggregate_order_by(t.c.ordering.desc()) the ORDER BY goes inside the parentheses, after the separator: \"aggregate_strings(t.value, <separator> ORDER BY t.ordering DESC)\". The separator keeps being handled the way the database-specific dialects already handle it.\n\nCompiling with the plain default dialect, or with a third-party dialect that has no rendering for this function, should raise CompileError rather than TypeError, with the message \"default dialect does not support the aggregate_strings function\", where \"default\" is the name of the dialect."
+ },
+ "50affa394": {
+  "title": "True division loses the fraction of the divisor on SQL Server",
+  "body": "On SQL Server, the / operator drops the fractional part of the divisor when the divisor's type is not numeric, for example when it is a SQL function without a known return type such as func.nullif(t.c.f, 0). The divisor is rendered as CAST(... AS NUMERIC), which means scale zero on that database.\n\nThe divisor should be promoted to a decimal without truncation, rendered the way the SQLite dialect does it: \"t.i / (t.i + 0.0)\", \"t.i / (:param_1 + 0.0)\", \"t.f / (nullif(t.f, :nullif_1) + 0.0)\". This applies to all true division on SQL Server where a cast is rendered today."
+ },
+ "d29277af2": {
+  "title": "Connection stays checked out if the rollback in close() fails",
+  "body": "If the rollback that happens inside Connection.close() raises an error that is not a disconnect, the Connection stays open and its pooled DBAPI connection stays checked out until it is garbage collected.\n\nAfter such a failure the original exception should still reach the caller, but the Connection should be closed (using it again raises ResourceClosedError, \"This Connection is closed\") and the DBAPI connection should be back with the pool. The pool then does its usual reset; if that fails too, that one connection is invalidated and closed, not the whole pool. Leaving a \"with engine.connect()\" block should behave the same way as calling close().\n\nA related case exists with asyncpg: when starting a transaction fails, the dialect still remembers the transaction that never started, so the following rollback raises InterfaceError and hides the original error. A transaction that failed to start should leave nothing to roll back."
+ },
+ "f878f4869": {
+  "title": "Reflecting a PostgreSQL 18 temporal foreign key raises AttributeError",
+  "body": "PostgreSQL 18 allows a foreign key whose last column is marked with PERIOD:\n\n    FOREIGN KEY (parent_id, PERIOD valid) REFERENCES t(id, PERIOD valid)\n\nReflecting a table that has such a constraint raises AttributeError. It should be reflected as an ordinary foreign key on the same columns (parent_id, valid referring to id, valid), without any sign of the PERIOD keyword. Quoted names, a schema-qualified target and trailing options such as DEFERRABLE INITIALLY DEFERRED must keep working in combination with PERIOD."
+ },
+ "d1e074bd9": {
+  "title": "ORM UPDATE leaves stale server-generated values on some objects",
+  "body": "An ORM-enabled update() whose WHERE criteria match several objects already present in the Session expires server-side onupdate columns on only one of them. The other objects keep their old values. The same happens to columns that are SET to a SQL expression that cannot be evaluated in Python.\n\nAfter the UPDATE, those columns should be expired on every matched object, so that the next access loads the current value. This applies to the \"auto\", \"evaluate\" and \"fetch\" settings of synchronize_session."
+ },
+ "3154ad86f": {
+  "title": "Option to keep blank query string values in URLs",
+  "body": "make_url(\"dialect://user:pass@host/db?x=&y=1\") drops the x parameter, because blank query string values are discarded. A URL that was created with an empty-string query value therefore does not survive being rendered and parsed again.\n\nPlease add a keep_blank_values parameter, defaulting to False, to make_url() and to URL.update_query_string(). When it is True, blank values are kept as empty strings: \"x=\" and \"x\" both give {\"x\": \"\"}, and \"x=&x=1\" gives {\"x\": (\"\", \"1\")}. In update_query_string() a blank value then replaces an existing value for that key like any other value would, and it works together with the append option. The default behaviour must not change. make_url() given an existing URL object returns it as is."
+ },
+ "8301becbe": {
+  "title": "params() on a from_statement() select is ignored without the compiled cache",
+  "body": "    stmt = select(User).from_statement(text(\"select * from users where id = :id\")).params(id=8)\n\nExecuting this statement with the compiled cache disabled, or compiling it directly, fails because a value is required for the bound parameter \"id\". With the cache enabled it works.\n\nThe values passed to params() should be applied in both cases. If the inner statement also had params() called on it, the values of the outer statement take precedence, and inner values that the outer statement does not mention still apply. The inner statement can be text() or a select()."
+ },
+ "f066a1ca3": {
+  "title": "Backslashes in MySQL ENUM and SET values are not escaped in DDL",
+  "body": "mysql.ENUM(\"a\", \"b\\\\\") renders the trailing backslash as is, so that it escapes the closing quote and the CREATE TABLE statement is malformed or stores the wrong value under MySQL's default sql_mode. SET has the same problem.\n\nBackslashes in the values should be escaped the same way as in other string literals for this dialect: a value consisting of x, one backslash and y renders with two backslashes. When the server runs with NO_BACKSLASH_ESCAPES, they must stay as they are. The handling of single quotes and of percent signs in the values must not change."
+ },
+ "8e0782776": {
+  "title": "RecursionError with two correlated with_loader_criteria() options for one entity",
+  "body": "Using more than one with_loader_criteria() option for the same entity fails with RecursionError at compile time if the criteria contain correlated subqueries that refer to that entity.\n\n    has_ed = select(Address.id).where(Address.user_id == User.id, Address.email_address.like(\"%ed%\")).exists()\n    not_lala = ~select(Address.id).where(Address.user_id == User.id, Address.email_address == \"ed@lala.com\").exists()\n    select(User.id).options(with_loader_criteria(User, has_ed), with_loader_criteria(User, not_lala))\n\nEntity criteria should be added to a subquery only when the entity is one of that subquery's own FROM elements. When the subquery correlates the entity to an enclosing statement, the criteria belong in the enclosing statement only, not in both. For example, with the option with_loader_criteria(User, User.name != \"name\"), selecting User.id where an EXISTS subquery on Address refers to User should give \"SELECT users.id FROM users WHERE (EXISTS (SELECT addresses.id FROM addresses WHERE addresses.user_id = users.id)) AND users.name != :name_1\".\n\nThis covers automatic correlation, correlate() and correlate_except(), subqueries in WHERE, in IN and in the columns clause, LATERAL, aliased entities, and UPDATE and DELETE. The implicit criteria for single-table inheritance follow the same rule. When the entity is not correlated, for example because of correlate(None), because the subquery is used in the FROM clause, or because automatic correlation does not reach that enclosing level, it is a FROM of the subquery and still gets the criteria there."
+ },
+ "5707e5be0": {
+  "title": "Session.flush() emits a SELECT when a new object reuses the key of an expired one",
+  "body": "Load a row, roll back so that the object is expired but still present in the identity map, then add a new object that receives the same primary key during the flush. The flush emits a SELECT for the old, expired object in addition to the INSERT, and overwrites its state from the new row. If the expired object is garbage collected at that moment, the flush fails with AttributeError.\n\nThe flush should emit only the INSERT. The expired object should be left alone and replaced in the identity map by the new one, with no warning. The existing \"Identity map already had an identity\" warning should remain for replaced objects that are not expired."
+ },
+ "10f4d1e2d": {
+  "title": "Session.merge_all() can autoflush a half-merged object",
+  "body": "Session.merge() turns autoflush off while it works. Session.merge_all() does not, so a lazy load that happens during the merge cascade can flush an object that has only been merged in part. That leads to integrity errors and other failures that do not occur when the same objects are passed to merge() one at a time.\n\nmerge_all() should give the same protection as merge(), and the session's autoflush setting should be back to its earlier value afterwards, also when an error is raised."
+ },
+ "7663f5c48": {
+  "title": "default_factory=dict is rejected for relationships using attribute_keyed_dict()",
+  "body": "In a mapped dataclass, a collection relationship with a custom collection_class raises an error if default_factory is the plain type that the collection is based on, for example:\n\n    things: Mapped[Dict[str, Thing]] = relationship(collection_class=attribute_keyed_dict(\"name\"), default_factory=dict)\n\nThe plain list, set or dict type that the custom collection acts as should be accepted in addition to the exact collection class, including for list and set subclasses. The attribute should still end up as an instance of the configured collection class, both when the default is used and when a plain collection is passed to the constructor.\n\nAny other default_factory is still an ArgumentError. For a custom collection class the message should now name both accepted types: \"For relationship A.bs using dataclass options, default_factory must be exactly <class '...MyList'> or <class 'list'>\". For a plain collection class the message stays as it is."
+ },
+ "735a63081": {
+  "title": "hide_parameters is not applied to separately executed default statements",
+  "body": "With create_engine(..., hide_parameters=True), the parameters of SQL that is run separately from the main statement, such as a column default that is a SQL expression and is executed ahead of an INSERT, are still written to the log in plain form.\n\nThese log lines should respect the setting: \"[raw sql] [SQL parameters hidden due to hide_parameters=True]\". When parameters are not hidden, the line stays \"[raw sql] ('some value',)\", but very long values should be shortened in the same way as for main statements (\"... (4702 characters truncated) ...\")."
+ },
+ "bbf3c354e": {
+  "title": "column.is_not(None) warns for datatypes such as HSTORE",
+  "body": "Using is_() or is_not() on a column of a type like postgresql.HSTORE emits a deprecation warning saying that the type does not include the operator in its operator classes. IS NULL and IS NOT NULL are valid for every SQL datatype, so there should be no warning, even for a custom type whose operator_classes is only OperatorClass.BASE.\n\nReal comparison operators such as > should still warn on types that do not support them."
+ },
+ "0cd0748ae": {
+  "title": "Event listeners on the Connection class are not called",
+  "body": "Listeners registered on the Connection class itself are skipped for connections that come from an Engine without any listeners of its own.\n\n    event.listen(Connection, \"before_execute\", handler)\n    with engine.connect() as conn:\n        conn.execute(select(1))   # handler is not called\n\nThe handler should be called whether or not the engine has listeners, and also when it is registered on the class after the connection was opened. Connections that are explicitly created without event handling must stay without it."
+ },
+ "7e2cad301": {
+  "title": "Combining of_type() options for different subclasses fails with a bare AssertionError",
+  "body": "Applying two loader options along the same relationship whose of_type() targets are different classes fails during compilation with an AssertionError that has no message.\n\n    b1 = aliased(B1, flat=True)\n    b2 = aliased(B2, flat=True)\n    select(A).options(joinedload(A.bs.of_type(b1)), joinedload(A.bs.of_type(b2)))\n\nThis combination cannot work, so it should raise InvalidRequestError with this message: \"Can't combine of_type() targets aliased(B1) and aliased(B2) along the relationship A.bs in the same query. To load multiple subclasses along a single relationship, use a single with_polymorphic() object that includes all of the target classes.\" The two targets are shown using their normal string form, so a plain subclass appears as \"with_polymorphic(B, [B1])\".\n\nIt applies to joinedload(), selectinload() and contains_eager(). Two plain subclasses, and the same aliased target used twice, work today and must keep working."
+ },
+ "a1a59d3a0": {
+  "title": "URL.difference_update_query() does nothing when given a generator",
+  "body": "    u = make_url(\"drivername:///?foo=bar&bat=hi&hoho=lala\")\n    u.difference_update_query(name for name in [\"foo\", \"bat\"])\n\nThis returns the URL unchanged. It should remove foo and bat, as it does when the names are passed as a list. Any iterable of names should work, including ones that can be consumed only once."
+ },
+ "cd10f43e3": {
+  "title": "tsquery and regconfig columns reflect as NullType on PostgreSQL",
+  "body": "Reflecting a PostgreSQL table that has columns of type tsquery or regconfig emits a warning that the type is not recognized and gives NullType. The dialect already provides the types TSQUERY and REGCONFIG, and reflection should return them."
+ },
+ "b8d422a89": {
+  "title": "Options beneath selectin_polymorphic() are skipped when a similar statement ran earlier",
+  "body": "Take a relationship load against a with_polymorphic() entity, followed by selectin_polymorphic() with a further option for a relationship of the subclass:\n\n    poly = with_polymorphic(Parent, [A])\n    select(poly).options(selectinload(poly.A.children).selectin_polymorphic([Group]).options(selectinload(Group.members)))\n\nRun this once, then build it again with a different WHERE clause and run it in a new Session on the same engine. The second time, the members collection is not eagerly loaded and each access emits a lazy load.\n\nThe nested option should take effect every time, whichever statement ran first. If the nested option has criteria, as in Group.members.and_(Member.data == value), each execution must use its own current value rather than the one from the earlier statement."
+ },
+ "4e974a083": {
+  "title": "Deleting the parent of a post_update relationship updates the foreign key twice",
+  "body": "With a one-to-many relationship that uses post_update=True, including the one-to-many side of a bidirectional one, deleting the parent sets the foreign key of the remaining children to NULL twice: once in the regular UPDATE of the children and again in the post-update.\n\nOnly the post-update should set it. If a child has other pending changes, those go into the regular UPDATE, without the foreign key column. The order of statements in the flush should be: the regular UPDATE of changed children, if any; the post-update that sets the foreign keys to NULL; then the DELETE of the parent row."
+ },
+ "ce47abb4b": {
+  "title": "URL.update_query_pairs() nests tuples when a repeated key has a list value",
+  "body": "    u = make_url(\"drivername:///?foo=bar\")\n    u = u.update_query_pairs([(\"a\", \"x\"), (\"a\", [\"y\", \"z\"])])\n\nu.query[\"a\"] is now (\"x\", (\"y\", \"z\")), and rendering the URL as a string fails. The values should be collected into one flat tuple in the order given: (\"x\", \"y\", \"z\"). The sequence may come before or after the plain string and may be a list or a tuple. With append=True, the result also includes the values the URL already had for that key, first."
+ },
+ "439116dc5": {
+  "title": "Cloning a select() that uses a CTE only in its FROM clause leaves the CTE uncopied",
+  "body": "visitors.cloned_traverse() on a select() that refers to a CTE only through select_from(), as the left side of join_from(), or in a join that was followed by with_only_columns(), does not carry the copied CTE into the new statement. If the traversal changes a bound parameter inside the CTE, the change is lost when the statement is run from the compiled cache, and the old value is used.\n\nThe cloned statement should use the copied CTE wherever it appears in the FROM clause: the parameter found in the statement's cache key should be the one with the new value.\n\nA related problem: if a traversal such as visitors.replacement_traverse() replaces the target of select().join() or select().join_from() with a Join object, that join renders twice in the FROM clause. Replacing b with b JOIN c in \"SELECT a.x FROM a JOIN b ON a.id = b.id\" should give \"SELECT a.x FROM a JOIN (b JOIN c ON b.id = c.id) ON a.id = b.id\"."
+ },
+ "0933c819e": {
+  "title": "Joined eager load with OFFSET fills subclass objects with another row's values",
+  "body": "Person has a joined-inheritance subclass Manager, a manager relationship and a notes collection.\n\n    m = aliased(Manager)\n    stmt = (\n        select(Person)\n        .join(Person.manager.of_type(m))\n        .order_by(m.id, Person.id.desc())\n        .options(joinedload(Person.notes))\n        .offset(1)\n    )\n\nRows of the result that are themselves Manager objects get the Manager columns of the joined alias, so they hold the values of a different person. It happens whenever joined eager loading has to wrap the statement in a subquery (LIMIT, OFFSET, DISTINCT) and the statement refers to the alias' columns.\n\nEach object should be loaded with its own values. This also applies when the alias (with or without flat=True) or one of its columns is selected along with Person; the alias must still return the manager's values. Queries where the subclass itself is the main entity already work and must keep working."
+ },
+ "d24d86172": {
+  "title": "PyMySQL packet sequence errors are not treated as a disconnect",
+  "body": "When a server or a proxy such as MySQL Router sends an error to an idle pooled connection, the next use of that connection fails with InternalError \"Packet sequence number wrong - got 2 expected 1\". With pool_pre_ping enabled this error is raised to the application instead of the connection being replaced.\n\nThis error should count as a disconnect for the pymysql, aiomysql and asyncmy drivers. For mysqldb, the same message must not count as one."
+ },
+ "bfaf52637": {
+  "title": "Oracle returns the wrong JSON element when only the key differs between statements",
+  "body": "On Oracle, run a statement that indexes a JSON column, such as select(t.c.data[\"key1\"]), and then the same statement with a different key or path. The second statement returns the element of the first one, because the key is stored in the cached SQL string.\n\nThe key or path should not be part of the cached SQL. It should instead be rendered into the statement at execution time, not sent as an ordinary bound parameter: the compiled form is \"JSON_QUERY(t.data, __[POSTCOMPILE_data_1])\", which becomes JSON_QUERY(t.data, '$.\"k1\"') when executed, while other values in the statement stay normal bound parameters. This applies to string keys, integer indexes, paths, and all the as_string(), as_integer(), as_float(), as_numeric() and as_boolean() accessors. Compiling with literal_binds must still render everything inline."
+ }
+}

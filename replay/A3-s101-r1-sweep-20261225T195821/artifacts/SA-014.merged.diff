@@ -1,0 +1,28 @@
+diff --git a/lib/sqlalchemy/orm/bulk_persistence.py b/lib/sqlalchemy/orm/bulk_persistence.py
+index 46b30f8..83ac5f5 100644
+--- a/lib/sqlalchemy/orm/bulk_persistence.py
++++ b/lib/sqlalchemy/orm/bulk_persistence.py
+@@ -1902,7 +1902,7 @@ class _BulkORMUpdate(_BulkUDCompileState, UpdateDMLState):
+             mapper._columntoproperty[c].key
+             for c in postfetch_cols
+             if c in mapper._columntoproperty
+-        }.difference(evaluated_keys)
++        }.union(attrib).difference(evaluated_keys)
+ 
+         prefetch_transfer = [
+             (mapper._columntoproperty[c].key, c.key) for c in to_prefetch
+@@ -1933,9 +1933,11 @@ class _BulkORMUpdate(_BulkUDCompileState, UpdateDMLState):
+             # attributes that were formerly modified instead get expired.
+             # this only gets hit if the session had pending changes
+             # and autoflush were set to False.
+-            to_expire = attrib.intersection(dict_).difference(to_evaluate)
+-            if to_expire:
+-                state._expire_attributes(dict_, to_expire)
++            to_expire_modified = attrib.intersection(dict_).difference(
++                to_evaluate
++            )
++            if to_expire_modified:
++                state._expire_attributes(dict_, to_expire_modified)
+ 
+             states.add(state)
+         session._register_altered(states)

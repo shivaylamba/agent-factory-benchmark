@@ -1,0 +1,14 @@
+diff --git a/lib/sqlalchemy/orm/context.py b/lib/sqlalchemy/orm/context.py
+index ab6b7b3..e8508f9 100644
+--- a/lib/sqlalchemy/orm/context.py
++++ b/lib/sqlalchemy/orm/context.py
+@@ -1032,6 +1032,9 @@ class FromStatement(GroupedElement, Generative, TypedReturnsRows[Unpack[_Ts]]):
+         if toplevel:
+             compiler.compile_state = compile_state
+ 
++        if compiler._collect_params:
++            compiler._add_to_params(self)
++
+         return compiler.process(compile_state.statement, **kw)
+ 
+     @property

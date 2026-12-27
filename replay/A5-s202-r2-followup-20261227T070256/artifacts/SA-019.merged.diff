@@ -1,0 +1,117 @@
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..f204318 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -56,6 +56,8 @@ def _save_obj(base_mapper, states, uowtransaction, single=False):
+     states_to_update = []
+     states_to_insert = []
+ 
++    uowtransaction._expired_conflicts = []
++
+     for (
+         state,
+         dict_,
+@@ -72,30 +74,39 @@ def _save_obj(base_mapper, states, uowtransaction, single=False):
+         else:
+             states_to_insert.append((state, dict_, mapper, connection))
+ 
+-    for table, mapper in base_mapper._sorted_tables.items():
+-        if table not in mapper._pks_by_table:
+-            continue
+-        insert = _collect_insert_commands(table, states_to_insert)
++    try:
++        for table, mapper in base_mapper._sorted_tables.items():
++            if table not in mapper._pks_by_table:
++                continue
++            insert = _collect_insert_commands(table, states_to_insert)
+ 
+-        update = _collect_update_commands(
+-            uowtransaction, table, states_to_update
+-        )
++            update = _collect_update_commands(
++                uowtransaction, table, states_to_update
++            )
+ 
+-        _emit_update_statements(
+-            base_mapper,
+-            uowtransaction,
+-            mapper,
+-            table,
+-            update,
+-        )
++            _emit_update_statements(
++                base_mapper,
++                uowtransaction,
++                mapper,
++                table,
++                update,
++            )
+ 
+-        _emit_insert_statements(
+-            base_mapper,
+-            uowtransaction,
+-            mapper,
+-            table,
+-            insert,
+-        )
++            _emit_insert_statements(
++                base_mapper,
++                uowtransaction,
++                mapper,
++                table,
++                insert,
++            )
++    except sa_exc.IntegrityError:
++        for state, instance_key, existing in uowtransaction._expired_conflicts:
++            util.warn(
++                "New instance %s with identity key %s conflicts "
++                "with persistent instance %s"
++                % (state_str(state), instance_key, state_str(existing))
++            )
++        raise
+ 
+     _finalize_insert_update_commands(
+         base_mapper,
+@@ -248,7 +259,14 @@ def _organize_states_for_save(base_mapper, states, uowtransaction):
+             instance = uowtransaction.session.identity_map[instance_key]
+             existing = attributes.instance_state(instance)
+ 
+-            if not uowtransaction.was_already_deleted(existing):
++            if existing.expired and not uowtransaction.is_deleted(existing):
++                # the existing object is expired; don't load it in order to
++                # check if it was deleted.  If the INSERT fails, the
++                # conflict warning is emitted at that point.
++                uowtransaction._expired_conflicts.append(
++                    (state, instance_key, existing)
++                )
++            elif not uowtransaction.was_already_deleted(existing):
+                 if not uowtransaction.is_deleted(existing):
+                     util.warn(
+                         "New instance %s with identity key %s conflicts "
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index a62c74a..b7c798d 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -3500,6 +3500,7 @@ class Session(_SessionClassMethods, EventTarget):
+                 old = self.identity_map.replace(state)
+                 if (
+                     old is not None
++                    and not old.expired
+                     and mapper._identity_key_from_state(old) == instance_key
+                     and old.obj() is not None
+                 ):
+diff --git a/lib/sqlalchemy/orm/unitofwork.py b/lib/sqlalchemy/orm/unitofwork.py
+index bf63aff..3408e1b 100644
+--- a/lib/sqlalchemy/orm/unitofwork.py
++++ b/lib/sqlalchemy/orm/unitofwork.py
+@@ -201,6 +201,10 @@ class UOWTransaction:
+         # or insert/updated, or just refreshed
+         self.states = {}
+ 
++        # tracks (state, instance_key, existing_state) tuples where a new
++        # object reuses the identity of an expired object
++        self._expired_conflicts = []
++
+         # tracks InstanceStates which will be receiving
+         # a "post update" call.  Keys are mappers,
+         # values are a set of states and a set of the

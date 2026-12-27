@@ -1,0 +1,48 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 0dcef4d..ea40160 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5018,10 +5018,15 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+         # optionally quoted token
+         qtoken = r'(?:"(?:[^"]|"")+"|[\w]+?)'
+ 
++        # PostgreSQL 18 temporal foreign keys mark the final column of each
++        # column list with the PERIOD keyword, e.g. "FOREIGN KEY (id,
++        # PERIOD valid_at) REFERENCES t (id, PERIOD valid_at)"
++        period = r"(?:PERIOD\s+)?"
++
+         # https://www.postgresql.org/docs/current/static/sql-createtable.html
+         return re.compile(
+             r"FOREIGN KEY \((.*?)\) "
+-            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{qtoken}(?: *, *)?)+)\)"  # noqa: E501
++            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{period}{qtoken}(?: *, *)?)+)\)"  # noqa: E501
+             r"[\s]?(MATCH (FULL|PARTIAL|SIMPLE)+)?"
+             r"[\s]?(?:ON (UPDATE|DELETE) "
+             r"(CASCADE|RESTRICT|NO ACTION|"
+@@ -5033,6 +5038,16 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             r"[\s]?(INITIALLY (DEFERRED|IMMEDIATE)+)?"
+         )
+ 
++    @staticmethod
++    def _strip_period_keyword(columns):
++        # the PERIOD keyword is temporal syntax that precedes the final
++        # column in a column list; it is not part of the identifier.  Only
++        # the final column is considered, so that a column named "period"
++        # elsewhere in the list is left alone.
++        parts = re.split(r"(\s*,\s*)", columns)
++        parts[-1] = re.sub(r"^PERIOD\s+", "", parts[-1])
++        return "".join(parts)
++
+     def _parse_fk(self, condef):
+         FK_REGEX = self._fk_regex_pattern
+         m = re.search(FK_REGEX, condef).groups()
+@@ -5053,6 +5068,9 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             initially,
+         ) = m
+ 
++        constrained_columns = self._strip_period_keyword(constrained_columns)
++        referred_columns = self._strip_period_keyword(referred_columns)
++
+         onupdate = (
+             upddelval1
+             if upddelkey1 == "UPDATE"

@@ -1,0 +1,18 @@
+diff --git a/lib/sqlalchemy/orm/strategies.py b/lib/sqlalchemy/orm/strategies.py
+index 403f81e..53b11a6 100644
+--- a/lib/sqlalchemy/orm/strategies.py
++++ b/lib/sqlalchemy/orm/strategies.py
+@@ -1287,11 +1287,12 @@ class _LoadLazyAttribute:
+                 "contains additional criteria; please use eager loading "
+                 "for this case"
+             )
++
+         return {
+             "key": self.key,
+             "strategy_key": self.strategy_key,
+             "loadopt": self.loadopt,
+-            "extra_criteria": (),
++            "extra_criteria": None,
+         }
+ 
+     def __call__(self, state, passive=attributes.PASSIVE_OFF):

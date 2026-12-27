@@ -1,0 +1,12 @@
+{
+  "main_note": "One of the 30 bugs is left out, because its ticket was wrong.",
+  "follow_title": "Does the Boss pay for itself?",
+  "follow_note": "The large-context Boss spent most of its money on reviews. About a quarter of them gave no usable verdict.",
+  "lessons": [
+    "Put what never changes first. Caching cut the factory's cost per fix by 90%.",
+    "The Boss didn't pay for itself here. Four agents without one cost the same per fix as one agent.",
+    "They finished in a little over half the time: 109 minutes instead of 195.",
+    "Start with one agent and a strict test gate. Add agents before you add a Boss."
+  ],
+  "caveat": "One Python codebase, separate and mostly small bugs, three rounds per setup, list prices. Results may differ on other code."
+}

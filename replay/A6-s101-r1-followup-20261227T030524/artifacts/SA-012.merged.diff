@@ -1,0 +1,76 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/asyncpg.py b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+index 24b04a8..143be7b 100644
+--- a/lib/sqlalchemy/dialects/postgresql/asyncpg.py
++++ b/lib/sqlalchemy/dialects/postgresql/asyncpg.py
+@@ -893,6 +893,7 @@ class AsyncAdapt_asyncpg_connection(
+             )
+             await self._transaction.start()
+         except Exception as error:
++            self._transaction = None
+             self._handle_exception(error)
+ 
+     async def _call_and_discard(self, fn: Callable[[], Awaitable[Any]]):
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 36c61e3..bcdc5aa 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -1258,30 +1258,36 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         """
+ 
+-        if self._transaction:
+-            self._transaction.close()
+-            skip_reset = True
+-        else:
++        skip_reset = False
++        try:
++            if self._transaction:
++                self._transaction.close()
++                skip_reset = True
++        except BaseException:
++            # the transaction close failed; the transaction is deactivated
++            # in its finally block.  We still need to close the connection,
++            # and allow the pool to do its usual reset.
+             skip_reset = False
+-
+-        if self._dbapi_connection is not None:
+-            conn = self._dbapi_connection
+-
+-            # as we just closed the transaction, close the connection
+-            # pool connection without doing an additional reset
+-            if skip_reset:
+-                cast("_ConnectionFairy", conn)._close_special(
+-                    transaction_reset=True
+-                )
+-            else:
+-                conn.close()
+-
+-            # There is a slight chance that conn.close() may have
+-            # triggered an invalidation here in which case
+-            # _dbapi_connection would already be None, however usually
+-            # it will be non-None here and in a "closed" state.
+-            self._dbapi_connection = None
+-        self.__can_reconnect = False
++            raise
++        finally:
++            if self._dbapi_connection is not None:
++                conn = self._dbapi_connection
++
++                # as we just closed the transaction, close the connection
++                # pool connection without doing an additional reset
++                if skip_reset:
++                    cast("_ConnectionFairy", conn)._close_special(
++                        transaction_reset=True
++                    )
++                else:
++                    conn.close()
++
++                # There is a slight chance that conn.close() may have
++                # triggered an invalidation here in which case
++                # _dbapi_connection would already be None, however usually
++                # it will be non-None here and in a "closed" state.
++                self._dbapi_connection = None
++            self.__can_reconnect = False
+ 
+     # special case to handle mypy issue:
+     # https://github.com/python/mypy/issues/20651

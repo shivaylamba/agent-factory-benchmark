@@ -1,0 +1,21 @@
+diff --git a/lib/sqlalchemy/orm/strategy_options.py b/lib/sqlalchemy/orm/strategy_options.py
+index 60354e6..79029bc 100644
+--- a/lib/sqlalchemy/orm/strategy_options.py
++++ b/lib/sqlalchemy/orm/strategy_options.py
+@@ -2086,6 +2086,16 @@ class _AttributeStrategyLoad(_LoadElement):
+         if key in context:
+             existing_aliased_insp = context[key]
+             this_aliased_insp = pwpi
++            if existing_aliased_insp.mapper is not this_aliased_insp.mapper:
++                raise sa_exc.InvalidRequestError(
++                    "Can't combine of_type() targets "
++                    f"{entity_str(existing_aliased_insp)} and "
++                    f"{entity_str(this_aliased_insp)} along the "
++                    f"relationship {start_path.path_string()} in the same "
++                    "query. To load multiple subclasses along a single "
++                    "relationship, use a single with_polymorphic() object "
++                    "that includes all of the target classes."
++                )
+             new_aliased_insp = existing_aliased_insp._merge_with(
+                 this_aliased_insp
+             )

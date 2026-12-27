@@ -1,0 +1,40 @@
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index 847411f..a50e029 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -115,6 +115,19 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+     dialect: Dialect
+     dispatch: dispatcher[ConnectionEventsTarget]
+ 
++    _has_events: bool = False
++    """class-level flag, set to True when a listener is registered on the
++    :class:`.Connection` class itself.
++
++    The instance-level ``_has_events`` attribute is only set when the flag
++    is passed explicitly, or when the parent :class:`.Engine` already has
++    listeners at the point the connection is created.  Otherwise this
++    class-level value is used, so that listeners registered on the
++    :class:`.Connection` class after the connection was created still
++    take effect.
++
++    """
++
+     _sqla_logger_namespace = "sqlalchemy.engine.Connection"
+ 
+     # used by sqlalchemy.engine.util.TransactionalContext
+@@ -168,9 +181,12 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             # then don't join the dispatch of the engine; we don't
+             # want to handle any of the engine's events in that case.
+             self.dispatch = self.dispatch._join(engine.dispatch)
+-        self._has_events = _has_events or (
+-            _has_events is None and engine._has_events
+-        )
++            if engine._has_events:
++                self._has_events = True
++        else:
++            # an explicit value, including False, is stored on the instance
++            # so that it takes precedence over the class-level flag
++            self._has_events = _has_events
+ 
+         self._execution_options = engine._execution_options
+ 

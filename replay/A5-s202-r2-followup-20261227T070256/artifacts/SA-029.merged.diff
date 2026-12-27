@@ -1,0 +1,21 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..2452cb4 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -354,10 +354,16 @@ class _OneToManyDP(_DependencyProcessor):
+ 
+             uow.dependencies.update(
+                 [
++                    # the regular UPDATE of changed children must happen
++                    # before the foreign keys are cleared, so that the
++                    # post update is the only statement that sets them to
++                    # NULL; the post update then precedes the parent DELETE
+                     (child_saves, after_save),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
++                    (child_saves, before_delete),
+                     (before_delete, child_pre_updates),
++                    (child_post_updates, parent_deletes),
+                     (child_pre_updates, parent_deletes),
+                     (child_pre_updates, child_deletes),
+                 ]

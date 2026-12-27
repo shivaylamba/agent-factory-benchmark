@@ -1,0 +1,16 @@
+diff --git a/lib/sqlalchemy/sql/operators.py b/lib/sqlalchemy/sql/operators.py
+index b5c4cbf..3e4bcf6 100644
+--- a/lib/sqlalchemy/sql/operators.py
++++ b/lib/sqlalchemy/sql/operators.py
+@@ -2816,8 +2816,9 @@ _OPERATOR_CLASSES: util.immutabledict[OperatorType, OperatorClass] = (
+             is_not_distinct_from: OperatorClass.COMPARISON,
+             in_op: OperatorClass.COMPARISON,
+             not_in_op: OperatorClass.COMPARISON,
+-            is_: OperatorClass.COMPARISON,
+-            is_not: OperatorClass.COMPARISON,
++            # IS NULL / IS NOT NULL are valid for all datatypes
++            is_: OperatorClass.BASE | OperatorClass.COMPARISON,
++            is_not: OperatorClass.BASE | OperatorClass.COMPARISON,
+             between_op: OperatorClass.COMPARISON,
+             not_between_op: OperatorClass.COMPARISON,
+             desc_op: OperatorClass.COMPARISON,

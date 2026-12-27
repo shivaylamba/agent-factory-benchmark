@@ -1,0 +1,42 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 5fe14c7..9db9795 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -1660,20 +1660,23 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+     ) -> TODO_Any:
+         sqlutil = util.preloaded.sql_util
+         if flat:
+-            if isinstance(self.left, (FromGrouping, Join)):
+-                left_name = name  # will recurse
+-            else:
+-                if name and isinstance(self.left, NamedFromClause):
+-                    left_name = f"{name}_{self.left.name}"
+-                else:
+-                    left_name = name
+-            if isinstance(self.right, (FromGrouping, Join)):
+-                right_name = name  # will recurse
+-            else:
+-                if name and isinstance(self.right, NamedFromClause):
+-                    right_name = f"{name}_{self.right.name}"
+-                else:
+-                    right_name = name
++
++            def _name_for(elem: FromClause) -> Optional[str]:
++                if isinstance(elem, (FromGrouping, Join)):
++                    return name  # will recurse
++                elif isinstance(elem, NamedFromClause):
++                    if isinstance(elem.name, _anonymous_label):
++                        # the element is itself anonymously named; a name
++                        # derived from its internal placeholder token would
++                        # leak that token into the rendered SQL, so let a
++                        # new anonymous name be generated for it instead
++                        return None
++                    elif name:
++                        return f"{name}_{elem.name}"
++                return name
++
++            left_name = _name_for(self.left)
++            right_name = _name_for(self.right)
+             left_a, right_a = (
+                 self.left._anonymous_fromclause(name=left_name, flat=flat),
+                 self.right._anonymous_fromclause(name=right_name, flat=flat),

@@ -1,0 +1,38 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index 1e934a3..a9a0fe9 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -162,6 +162,11 @@ these particular names, which include ``DATA DIRECTORY``
+ ``mysql_character_set``) and ``INDEX DIRECTORY`` (e.g.
+ ``mysql_index_directory``).
+ 
++The options are rendered in the order in which they were passed to the
++:class:`_schema.Table` construct, with the exception of those options that
++have a required position relative to another option, such as ``COLLATE``,
++which always renders after ``CHARSET``.
++
+ The most common argument is ``mysql_engine``, which refers to the storage
+ engine for the table.  Historically, MySQL server installations would default
+ to ``MyISAM`` for this value, although newer versions may be defaulting
+@@ -2135,8 +2140,19 @@ class MySQLDDLCompiler(
+             "SUBPARTITION_BY",
+         ]
+ 
+-        nonpart_options = set(opts).difference(partition_options)
+-        part_options = set(opts).intersection(partition_options)
++        # maintain the order in which the options were passed to the
++        # Table construct.  ``opts`` is built from ``table.kwargs``, which
++        # preserves the order of the keyword arguments as given; using a
++        # set here would make the rendered DDL vary between processes.
++        # ``topological.sort()`` is deterministic given the order of the
++        # collection it's passed, and still applies the required relative
++        # positions (e.g. COLLATE after CHARSET) on top of that order.
++        nonpart_options = [
++            opt for opt in opts if opt not in partition_options
++        ]
++        part_options = [
++            opt for opt in opts if opt in partition_options
++        ]
+ 
+         for opt in topological.sort(
+             [

@@ -1,0 +1,19 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/pymysql.py b/lib/sqlalchemy/dialects/mysql/pymysql.py
+index 6e41352..67df618 100644
+--- a/lib/sqlalchemy/dialects/mysql/pymysql.py
++++ b/lib/sqlalchemy/dialects/mysql/pymysql.py
+@@ -174,7 +174,13 @@ class MySQLDialect_pymysql(MySQLDialect_mysqldb):
+         elif isinstance(e, self.loaded_dbapi.Error):
+             str_e = str(e).lower()
+             return (
+-                "already closed" in str_e or "connection was killed" in str_e
++                "already closed" in str_e
++                or "connection was killed" in str_e
++                # pymysql raises this when a server or a proxy such as
++                # MySQL Router has sent an error to an idle connection;
++                # the connection is no longer usable.  the message is
++                # "Packet sequence number wrong - got N expected N"
++                or "packet sequence number wrong" in str_e
+             )
+         else:
+             return False

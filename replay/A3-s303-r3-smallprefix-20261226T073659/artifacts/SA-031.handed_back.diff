@@ -1,0 +1,59 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 1dbf755..33b4f74 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -5272,14 +5272,24 @@ class SelectState(util.MemoizedSlots, CompileState):
+ 
+         from_clauses = self.from_clauses
+ 
+-        if from_clauses:
++        filtered_from_clauses = [
++            f
++            for f in from_clauses
++            if f is not right and f not in right._cloned_set
++        ]
++
++        if filtered_from_clauses:
+             indexes: List[int] = sql_util.find_left_clause_to_join_from(
+-                from_clauses, right, onclause
++                filtered_from_clauses,
++                right,
++                onclause,
+             )
+ 
+             if len(indexes) == 1:
+-                replace_from_obj_index = indexes[0]
+-                left = from_clauses[replace_from_obj_index]
++                left = filtered_from_clauses[indexes[0]]
++                replace_from_obj_index = next(
++                    i for i, f in enumerate(from_clauses) if f is left
++                )
+         else:
+             potential = {}
+             statement = self.statement
+@@ -6128,6 +6138,25 @@ class Select(
+             )
+         )
+ 
++        # CTEs that are only present in the FROM clause, or as the target
++        # or left side of a join, need to be copied as well so that columns
++        # referring to them are adapted to the copied CTE.
++        cte_froms = set()
++        for f in self._from_obj:
++            if isinstance(f, CTE):
++                cte_froms.add(f)
++        for join_elem in itertools.chain(
++            self._setup_joins,
++            *[
++                memoized._setup_joins
++                for memoized in self._memoized_select_entities
++            ],
++        ):
++            for f in (join_elem[0], join_elem[2]):
++                if isinstance(f, CTE):
++                    cte_froms.add(f)
++        all_the_froms.update(cte_froms)
++
+         # do a clone for the froms we've gathered.  what is important here
+         # is if any of the things we are selecting from, like tables,
+         # were converted into Join objects.   if so, these need to be

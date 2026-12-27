@@ -1,0 +1,76 @@
+diff --git a/lib/sqlalchemy/orm/dependency.py b/lib/sqlalchemy/orm/dependency.py
+index 3abe01d..ddc04e5 100644
+--- a/lib/sqlalchemy/orm/dependency.py
++++ b/lib/sqlalchemy/orm/dependency.py
+@@ -355,6 +355,7 @@ class _OneToManyDP(_DependencyProcessor):
+             uow.dependencies.update(
+                 [
+                     (child_saves, after_save),
++                    (child_saves, before_delete),
+                     (parent_saves, after_save),
+                     (after_save, child_post_updates),
+                     (before_delete, child_pre_updates),
+@@ -559,6 +560,10 @@ class _OneToManyDP(_DependencyProcessor):
+                                 state, child, None, True, uowcommit, False
+                             )
+                             if self.post_update and child:
++                                uowcommit.post_update_only_cols[child].update(
++                                    r
++                                    for l, r in self.prop.synchronize_pairs
++                                )
+                                 self._post_update(child, uowcommit, [state])
+ 
+                     if self.post_update or not self.cascade.delete:
+@@ -570,6 +575,12 @@ class _OneToManyDP(_DependencyProcessor):
+                                     state, child, None, True, uowcommit, False
+                                 )
+                                 if self.post_update and child:
++                                    uowcommit.post_update_only_cols[
++                                        child
++                                    ].update(
++                                        r
++                                        for l, r in self.prop.synchronize_pairs
++                                    )
+                                     self._post_update(
+                                         child, uowcommit, [state]
+                                     )
+diff --git a/lib/sqlalchemy/orm/persistence.py b/lib/sqlalchemy/orm/persistence.py
+index 7037a6b..d293e8f 100644
+--- a/lib/sqlalchemy/orm/persistence.py
++++ b/lib/sqlalchemy/orm/persistence.py
+@@ -480,12 +480,18 @@ def _collect_update_commands(
+             has_all_defaults = True
+         else:
+             params = {}
++            post_update_only_cols = uowtransaction.post_update_only_cols.get(
++                state, ()
++            )
+             for propkey in set(propkey_to_col).intersection(
+                 state.committed_state
+             ):
+                 value = state_dict[propkey]
+                 col = propkey_to_col[propkey]
+ 
++                if col in post_update_only_cols:
++                    continue
++
+                 if hasattr(value, "__clause_element__") or isinstance(
+                     value, sql.ClauseElement
+                 ):
+diff --git a/lib/sqlalchemy/orm/unitofwork.py b/lib/sqlalchemy/orm/unitofwork.py
+index bf63aff..c7b345f 100644
+--- a/lib/sqlalchemy/orm/unitofwork.py
++++ b/lib/sqlalchemy/orm/unitofwork.py
+@@ -207,6 +207,12 @@ class UOWTransaction:
+         # columns which should be included in the update.
+         self.post_update_states = util.defaultdict(lambda: (set(), set()))
+ 
++        # tracks columns which are handled by a post update and therefore
++        # should not be included in the regular UPDATE statement for a
++        # particular state.  This is used when a parent object is deleted
++        # and its children's foreign keys are set to NULL by a post update.
++        self.post_update_only_cols = util.defaultdict(set)
++
+     @property
+     def has_work(self):
+         return bool(self.states)

@@ -1,0 +1,56 @@
+diff --git a/doc/build/changelog/unreleased_21/mysql_table_options_order.rst b/doc/build/changelog/unreleased_21/mysql_table_options_order.rst
+new file mode 100644
+index 0000000..bef6420
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/mysql_table_options_order.rst
+@@ -0,0 +1,12 @@
++.. change::
++    :tags: bug, mysql
++
++    Fixed issue where MySQL / MariaDB ``CREATE TABLE`` table options such as
++    ``ENGINE``, ``CHARSET``, ``ROW_FORMAT`` and ``KEY_BLOCK_SIZE`` were
++    rendered in a non-deterministic order that could vary between processes,
++    as the option names were iterated from a set.  The options now render in
++    the order in which the ``mysql_*`` keyword arguments were passed to
++    :class:`.Table`, while options that require a particular relative
++    position, such as ``COLLATE`` following ``CHARSET`` and the
++    partition-related options, continue to render in their required
++    positions.
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index f87b504..3d33a83 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2135,8 +2135,12 @@ class MySQLDDLCompiler(
+             "SUBPARTITION_BY",
+         ]
+ 
+-        nonpart_options = set(opts).difference(partition_options)
+-        part_options = set(opts).intersection(partition_options)
++        # maintain the order in which the options were passed to the
++        # :class:`.Table` construct.  the topological sort below preserves
++        # the order of the collection it's given, so a set here would
++        # produce DDL that varies between processes (hash randomization).
++        nonpart_options = [opt for opt in opts if opt not in partition_options]
++        part_options = [opt for opt in opts if opt in partition_options]
+ 
+         for opt in topological.sort(
+             [
+diff --git a/lib/sqlalchemy/sql/base.py b/lib/sqlalchemy/sql/base.py
+index 0fd032c..5cf5a49 100644
+--- a/lib/sqlalchemy/sql/base.py
++++ b/lib/sqlalchemy/sql/base.py
+@@ -453,7 +453,13 @@ class _DialectArgDict(MutableMapping[str, Any]):
+         return len(set(self._non_defaults).union(self._defaults))
+ 
+     def __iter__(self) -> Iterator[str]:
+-        return iter(set(self._non_defaults).union(self._defaults))
++        # iterate in a deterministic order: the user-specified arguments
++        # in the order they were passed, followed by any dialect-specified
++        # defaults.  DDL compilers may render options in the order given.
++        yield from self._non_defaults
++        for key in self._defaults:
++            if key not in self._non_defaults:
++                yield key
+ 
+     def __getitem__(self, key: str) -> Any:
+         if key in self._non_defaults:

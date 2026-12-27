@@ -1,0 +1,16 @@
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 26563b3..5c45614 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -447,7 +447,10 @@ class URL(NamedTuple):
+         for key, value in key_value_pairs:
+             if key in new_keys:
+                 new_keys[key] = util.to_list(new_keys[key])
+-                cast("List[str]", new_keys[key]).append(cast(str, value))
++                if isinstance(value, (list, tuple)):
++                    cast("List[str]", new_keys[key]).extend(value)
++                else:
++                    cast("List[str]", new_keys[key]).append(cast(str, value))
+             else:
+                 new_keys[key] = (
+                     list(value) if isinstance(value, (list, tuple)) else value

@@ -1,0 +1,45 @@
+diff --git a/lib/sqlalchemy/orm/loading.py b/lib/sqlalchemy/orm/loading.py
+index ef25362..a0111d1 100644
+--- a/lib/sqlalchemy/orm/loading.py
++++ b/lib/sqlalchemy/orm/loading.py
+@@ -1298,6 +1298,31 @@ def _load_subclass_via_in(
+                 return
+ 
+         orig_query = context.query
++        compile_state_query = context.compile_state.select_statement
++
++        # the options to be applied to the SELECT that loads the subclass
++        # come from the statement that is travelling with the compile state,
++        # so that the AliasedInsp etc. objects in the option paths line up
++        # with the objects that are in the "current_path" of that compile
++        # state.  When the statement was served from the compiled cache,
++        # context.query is a newly built statement whose options refer to
++        # entities from the current run; using those directly would cause
++        # loader options nested beneath selectin_polymorphic() to be
++        # chopped against a mismatched path and skipped.  See the same
++        # logic in _SelectInLoader._load_for_path().
++        if orig_query is compile_state_query:
++            new_options = orig_query._with_options
++        else:
++            cached_options = compile_state_query._with_options
++            uncached_options = orig_query._with_options
++            new_options = [
++                orig_opt._adapt_cached_option_to_uncached_option(
++                    context, uncached_opt
++                )
++                for orig_opt, uncached_opt in zip(
++                    cached_options, uncached_options
++                )
++            ]
+ 
+         if path.parent:
+             enable_opt_lcl = enable_opt._prepend_path(path)
+@@ -1306,7 +1331,7 @@ def _load_subclass_via_in(
+             enable_opt_lcl = enable_opt
+             disable_opt_lcl = disable_opt
+         options = (
+-            (enable_opt_lcl,) + orig_query._with_options + (disable_opt_lcl,)
++            (enable_opt_lcl,) + tuple(new_options) + (disable_opt_lcl,)
+         )
+ 
+         q2 = q.options(*options)

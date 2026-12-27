@@ -1,0 +1,59 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 0f2956d..5c04b71 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6140,11 +6140,20 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        setup_join_froms = set(
++            itertools.chain(
++                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                _from_objects(
++                    *[elem[2] for elem in self._setup_joins if elem[2] is not None]
++                ),
++            )
++        )
++
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                setup_join_froms,
+             )
+         )
+ 
+@@ -6162,6 +6171,9 @@ class Select(
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(
++                new_froms[f] for f in setup_join_froms if f in new_froms
++            )
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)
+@@ -6185,6 +6197,22 @@ class Select(
+         # order by, we get this from the new froms.
+         super()._copy_internals(clone=clone, omit_attrs=("_from_obj",), **kw)
+ 
++        # 4. CTEs that are referenced only in the FROM clause are not
++        # otherwise part of _independent_ctes.  ensure the copied CTE is
++        # present there so that it is what gets compiled and what
++        # contributes to the cache key.
++        existing_ctes = set(self._independent_ctes)
++        for from_ in itertools.chain(
++            self._from_obj,
++            (elem[0] for elem in self._setup_joins),
++            (elem[2] for elem in self._setup_joins if elem[2] is not None),
++        ):
++            for cte in _from_objects(from_):
++                if isinstance(cte, CTE) and cte not in existing_ctes:
++                    existing_ctes.add(cte)
++                    self._independent_ctes += (cte,)
++                    self._independent_ctes_opts += (_CTEOpts(False),)
++
+         self._reset_memoizations()
+ 
+     def get_children(self, **kw: Any) -> Iterable[ClauseElement]:

@@ -1,0 +1,157 @@
+diff --git a/lib/sqlalchemy/orm/_orm_constructors.py b/lib/sqlalchemy/orm/_orm_constructors.py
+index 97a1d36..a062b5f 100644
+--- a/lib/sqlalchemy/orm/_orm_constructors.py
++++ b/lib/sqlalchemy/orm/_orm_constructors.py
+@@ -640,6 +640,7 @@ def composite(
+     deferred: bool = False,
+     raiseload: bool = False,
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
++    column_template: Optional[str] = None,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+@@ -665,6 +666,7 @@ def composite(
+     deferred: bool = False,
+     raiseload: bool = False,
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
++    column_template: Optional[str] = None,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+@@ -689,6 +691,7 @@ def composite(
+     deferred: bool = False,
+     raiseload: bool = False,
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
++    column_template: Optional[str] = None,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+@@ -714,6 +717,7 @@ def composite(
+     deferred: bool = False,
+     raiseload: bool = False,
+     return_none_on: Union[_NoArg, None, Callable[..., bool]] = _NoArg.NO_ARG,
++    column_template: Optional[str] = None,
+     comparator_factory: Optional[Type[Composite.Comparator[_T]]] = None,
+     active_history: bool = False,
+     init: Union[_NoArg, bool] = _NoArg.NO_ARG,
+@@ -772,6 +776,18 @@ def composite(
+ 
+      .. versionadded:: 2.1
+ 
++    :param column_template: When the composite class is a dataclass, specifies
++     a ``%s``-style template that will be used to generate the names of the
++     columns corresponding to dataclass fields which do not otherwise specify
++     an explicit column name.  The template must contain exactly one ``%s``
++     placeholder, which will be replaced with the name of the dataclass field.
++     This is useful when mapping the same dataclass composite more than once
++     on a single class, such as a "home" and "work" address::
++
++        home_address: Mapped[Address] = composite(
++            Address, column_template="home_%s"
++        )
++
+     :param group:
+       A group name for this property when marked as deferred.
+ 
+@@ -837,6 +853,7 @@ def composite(
+         _class_or_attr,
+         *attrs,
+         return_none_on=return_none_on,
++        column_template=column_template,
+         attribute_options=_AttributeOptions(
+             init,
+             repr,
+diff --git a/lib/sqlalchemy/orm/decl_base.py b/lib/sqlalchemy/orm/decl_base.py
+index 5920168..414f505 100644
+--- a/lib/sqlalchemy/orm/decl_base.py
++++ b/lib/sqlalchemy/orm/decl_base.py
+@@ -2313,7 +2313,13 @@ def _declarative_constructor(self: Any, **kwargs: Any) -> None:
+ _declarative_constructor.__name__ = "__init__"
+ 
+ 
+-def _undefer_column_name(key: str, column: Column[Any]) -> None:
++def _undefer_column_name(
++    key: str,
++    column: Column[Any],
++    column_template: Optional[str] = None,
++) -> None:
++    if column.name is None and column_template is not None:
++        key = column_template % key
+     if column.key is None:
+         column.key = key
+     if column.name is None:
+diff --git a/lib/sqlalchemy/orm/descriptor_props.py b/lib/sqlalchemy/orm/descriptor_props.py
+index f25c607..2ba2730 100644
+--- a/lib/sqlalchemy/orm/descriptor_props.py
++++ b/lib/sqlalchemy/orm/descriptor_props.py
+@@ -226,6 +226,7 @@ class CompositeProperty(
+         ] = _NoArg.NO_ARG,
+         attribute_options: Optional[_AttributeOptions] = None,
+         active_history: bool = False,
++        column_template: Optional[str] = None,
+         deferred: bool = False,
+         group: Optional[str] = None,
+         comparator_factory: Optional[Type[Comparator[_CC]]] = None,
+@@ -234,6 +235,18 @@ class CompositeProperty(
+     ):
+         super().__init__(attribute_options=attribute_options)
+ 
++        if column_template is not None and (
++            column_template.count("%s") != 1
++            or column_template.count("%") != 1
++        ):
++            raise sa_exc.ArgumentError(
++                f"column_template {column_template!r} is not a valid "
++                "template; the template must contain exactly one '%s' "
++                "placeholder"
++            )
++
++        self.column_template = column_template
++
+         if isinstance(_class_or_attr, (Mapped, str, sql.ColumnElement)):
+             self.attrs = (_class_or_attr,) + attrs
+             # will initialize within declarative_scan
+@@ -428,6 +441,11 @@ class CompositeProperty(
+                 decl_scan, registry, cls, originating_module, key
+             )
+         else:
++            if self.column_template is not None:
++                raise sa_exc.ArgumentError(
++                    "column_template is only supported when composite_class "
++                    "is a dataclass"
++                )
+             for attr in self.attrs:
+                 if (
+                     isinstance(attr, (MappedColumn, schema.Column))
+@@ -505,9 +523,12 @@ class CompositeProperty(
+                     key,
+                     param.name,
+                     param.annotation,
++                    self.column_template,
+                 )
+             elif isinstance(attr, schema.Column):
+-                decl_base._undefer_column_name(param.name, attr)
++                decl_base._undefer_column_name(
++                    param.name, attr, self.column_template
++                )
+ 
+     @util.memoized_property
+     def _comparable_elements(self) -> Sequence[QueryableAttribute[Any]]:
+diff --git a/lib/sqlalchemy/orm/properties.py b/lib/sqlalchemy/orm/properties.py
+index f41ba91..f648d2e 100644
+--- a/lib/sqlalchemy/orm/properties.py
++++ b/lib/sqlalchemy/orm/properties.py
+@@ -760,9 +760,12 @@ class MappedColumn(
+         key: str,
+         param_name: str,
+         param_annotation: _AnnotationScanType,
++        column_template: Optional[str] = None,
+     ) -> None:
+         decl_base = util.preloaded.orm_decl_base
+-        decl_base._undefer_column_name(param_name, self.column)
++        decl_base._undefer_column_name(
++            param_name, self.column, column_template
++        )
+         self._init_column_for_annotation(
+             cls, decl_scan, key, registry, param_annotation, originating_module
+         )

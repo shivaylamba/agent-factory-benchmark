@@ -1,0 +1,18 @@
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..8928520 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2101,6 +2101,13 @@ class MSSQLCompiler(compiler.SQLCompiler):
+     def visit_true(self, expr, **kw):
+         return "1"
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def visit_false(self, expr, **kw):
+         return "0"
+ 

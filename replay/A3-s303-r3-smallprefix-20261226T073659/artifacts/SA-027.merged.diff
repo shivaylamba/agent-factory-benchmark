@@ -1,0 +1,35 @@
+diff --git a/doc/build/changelog/unreleased_21/13508.rst b/doc/build/changelog/unreleased_21/13508.rst
+new file mode 100644
+index 0000000..dd9fa95
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13508.rst
+@@ -0,0 +1,8 @@
++.. change::
++    :tags: bug, postgresql
++    :tickets: 13508
++
++    Fixed reflection of PostgreSQL ``tsquery`` and ``regconfig`` columns so
++    that they are returned as the dialect's :class:`_postgresql.TSQUERY` and
++    :class:`_postgresql.REGCONFIG` types, rather than falling back to
++    :class:`_types.NullType` with an "unrecognized type" warning.
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index ec67e64..eb55ec3 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -1923,6 +1923,7 @@ from .types import REGCLASS as REGCLASS
+ from .types import REGCONFIG as REGCONFIG  # noqa: F401
+ from .types import TIME as TIME
+ from .types import TIMESTAMP as TIMESTAMP
++from .types import TSQUERY as TSQUERY
+ from .types import TSVECTOR as TSVECTOR
+ from ... import exc
+ from ... import schema
+@@ -2131,6 +2132,8 @@ ischema_names = {
+     "boolean": BOOLEAN,
+     "interval": INTERVAL,
+     "tsvector": TSVECTOR,
++    "tsquery": TSQUERY,
++    "regconfig": REGCONFIG,
+ }
+ 
+ 

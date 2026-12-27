@@ -1,0 +1,29 @@
+diff --git a/doc/build/changelog/unreleased_21/13509.rst b/doc/build/changelog/unreleased_21/13509.rst
+new file mode 100644
+index 0000000..385779a
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13509.rst
+@@ -0,0 +1,10 @@
++.. change::
++    :tags: bug, mysql
++    :tickets: 13509
++
++    Fixed issue in MySQL and MariaDB dialects where ENUM and SET values that
++    contained backslash characters were not escaped within the CREATE TABLE
++    statement, producing malformed DDL under the default ``sql_mode``.
++    Backslash characters are now doubled as is done for other string
++    literals, and are passed through unchanged when the server is
++    configured with the ``NO_BACKSLASH_ESCAPES`` sql mode.
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index 83e5994..d4448c6 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2688,6 +2688,8 @@ class MySQLTypeCompiler(
+         for e in enumerated_values:
+             if self.dialect.identifier_preparer._double_percents:
+                 e = e.replace("%", "%%")
++            if self.dialect._backslash_escapes:
++                e = e.replace("\\", "\\\\")
+             quoted_enums.append("'%s'" % e.replace("'", "''"))
+         return self._extend_string(
+             type_, {}, "%s(%s)" % (name, ",".join(quoted_enums))

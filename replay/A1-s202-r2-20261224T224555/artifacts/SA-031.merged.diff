@@ -1,0 +1,61 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index b13baa4..1d7fa08 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6133,11 +6133,45 @@ class Select(
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+ 
++        # gather the FROM elements that are referenced by this statement.
++        # this includes elements that are only present in the FROM clause
++        # itself, as well as the left and right sides of JOIN targets, so
++        # that a cloned CTE or other from container is used consistently
++        # throughout the statement.
++        setup_join_froms = set(
++            itertools.chain(
++                _from_objects(
++                    *[
++                        elem
++                        for setup_join in self._setup_joins
++                        for elem in (setup_join[0], setup_join[2])
++                        if elem is not None
++                    ]
++                ),
++                *[
++                    _from_objects(
++                        *[
++                            elem
++                            for setup_join in memoized._setup_joins
++                            for elem in (setup_join[0], setup_join[2])
++                            if elem is not None
++                        ]
++                    )
++                    for memoized in self._memoized_select_entities
++                ],
++            )
++        )
++
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+-                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                _from_objects(*self._from_obj),
++                setup_join_froms,
++                *[
++                    _from_objects(*memoized._raw_columns)
++                    for memoized in self._memoized_select_entities
++                ],
+             )
+         )
+ 
+@@ -6155,6 +6189,9 @@ class Select(
+             {f for f in new_froms.values() if isinstance(f, Join)}
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
++            .difference(
++                new_froms[f] for f in setup_join_froms if f in new_froms
++            )
+         )
+ 
+         self._from_obj = tuple(existing_from_obj) + tuple(add_froms)

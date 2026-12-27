@@ -1,0 +1,43 @@
+diff --git a/lib/sqlalchemy/orm/relationships.py b/lib/sqlalchemy/orm/relationships.py
+index d0f1a13..627f209 100644
+--- a/lib/sqlalchemy/orm/relationships.py
++++ b/lib/sqlalchemy/orm/relationships.py
+@@ -1921,15 +1921,36 @@ class RelationshipProperty(
+                 list if is_write_only or is_dynamic else self.collection_class
+             )
+ 
++            # a custom collection class may be based on one of the plain
++            # collection types, e.g. attribute_keyed_dict() produces a dict
++            # subclass.  Accept the plain type as well, as the ORM will
++            # adapt a plain collection into the configured collection class.
++            expected_default_factories = [expected_default_factory]
++            if expected_default_factory is not None:
++                plain_type = util.duck_type_collection(
++                    expected_default_factory
++                )
++                if (
++                    plain_type is not None
++                    and plain_type is not expected_default_factory
++                ):
++                    expected_default_factories.append(plain_type)
++
+             if (
+                 self._attribute_options.dataclasses_default_factory
+-                is not expected_default_factory
++                not in expected_default_factories
+             ):
++                if len(expected_default_factories) > 1:
++                    expected_msg = " or ".join(
++                        str(factory) for factory in expected_default_factories
++                    )
++                else:
++                    expected_msg = str(expected_default_factory)
+                 raise sa_exc.ArgumentError(
+                     "For relationship "
+                     f"{self._format_as_string(cls, key)} using "
+                     "dataclass options, default_factory must be exactly "
+-                    f"{expected_default_factory}"
++                    f"{expected_msg}"
+                 )
+ 
+     @util.preload_module("sqlalchemy.orm.mapper")

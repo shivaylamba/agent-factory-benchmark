@@ -1,0 +1,27 @@
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 7865212..b0ead2e 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -547,6 +547,9 @@ class URL(NamedTuple):
+ 
+             url = url.difference_update_query(["foo", "bar"])
+ 
++        The given names may be any iterable of strings, including a
++        single-pass iterator such as a generator.
++
+         Equivalent to using :meth:`_engine.URL.set` as follows::
+ 
+             url = url.set(
+@@ -568,7 +571,11 @@ class URL(NamedTuple):
+ 
+         """
+ 
+-        if not set(names).intersection(self.query):
++        # materialize the given names up front, as the argument may be a
++        # single-pass iterator such as a generator
++        names = util.to_set(names)
++
++        if not names.intersection(self.query):
+             return self
+ 
+         return URL(

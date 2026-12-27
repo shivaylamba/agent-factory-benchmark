@@ -1,0 +1,23 @@
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..599727d 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2098,6 +2098,18 @@ class MSSQLCompiler(compiler.SQLCompiler):
+             self.process(binary.right, **kw),
+         )
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        # SQL Server's "/" operator performs integer division when both
++        # operands are integers.  The divisor is promoted to a decimal
++        # using an implicit cast, rather than an explicit
++        # "CAST(... AS NUMERIC)", as the latter implies a scale of zero
++        # and would truncate any fractional part of the divisor.
++        return (
++            self.process(binary.left, **kw)
++            + " / "
++            + "(%s + 0.0)" % self.process(binary.right, **kw)
++        )
++
+     def visit_true(self, expr, **kw):
+         return "1"
+ 

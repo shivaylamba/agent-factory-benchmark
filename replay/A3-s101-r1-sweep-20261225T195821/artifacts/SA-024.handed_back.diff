@@ -1,0 +1,250 @@
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index d2223ef..2a9aaa2 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -117,6 +117,8 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+     _sqla_logger_namespace = "sqlalchemy.engine.Connection"
+ 
++    _class_has_events: bool = False
++
+     # used by sqlalchemy.engine.util.TransactionalContext
+     _trans_context_manager: Optional[TransactionalContext] = None
+ 
+@@ -168,15 +170,28 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             # then don't join the dispatch of the engine; we don't
+             # want to handle any of the engine's events in that case.
+             self.dispatch = self.dispatch._join(engine.dispatch)
+-        self._has_events = _has_events or (
+-            _has_events is None and engine._has_events
+-        )
++            self._has_events = engine._has_events
++        else:
++            self._has_events = _has_events
++            if not _has_events:
++                self._events_disabled = True
+ 
+         self._execution_options = engine._execution_options
+ 
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.engine_connect(self)
+ 
++    @property
++    def _has_events(self) -> bool:
++        return self.__dict__.get("_has_events", False) or (
++            not self.__dict__.get("_events_disabled", False)
++            and (self.engine._has_events or self.__class__._class_has_events)
++        )
++
++    @_has_events.setter
++    def _has_events(self, value: bool) -> None:
++        self.__dict__["_has_events"] = value
++
+     # this can be assigned differently via
+     # characteristics.LoggingTokenCharacteristic
+     _message_formatter: Any = None
+@@ -527,7 +542,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+          .. versionadded:: 2.1
+ 
+         """  # noqa
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.set_connection_execution_options(self, opt)
+         self._execution_options = self._execution_options.union(opt)
+         self.dialect.set_connection_execution_options(self, opt)
+@@ -1113,7 +1128,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         self.__in_begin = True
+ 
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.begin(self)
+ 
+         try:
+@@ -1124,7 +1139,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self.__in_begin = False
+ 
+     def _rollback_impl(self) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.rollback(self)
+ 
+         if self._still_open_and_dbapi_connection_is_valid:
+@@ -1148,7 +1163,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+                 self._handle_dbapi_exception(e, None, None, None, None)
+ 
+     def _commit_impl(self) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.commit(self)
+ 
+         if self._echo:
+@@ -1165,7 +1180,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self._handle_dbapi_exception(e, None, None, None, None)
+ 
+     def _savepoint_impl(self, name: Optional[str] = None) -> str:
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.savepoint(self, name)
+ 
+         if name is None:
+@@ -1175,14 +1190,14 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         return name
+ 
+     def _rollback_to_savepoint_impl(self, name: str) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.rollback_savepoint(self, name, None)
+ 
+         if self._still_open_and_dbapi_connection_is_valid:
+             self.engine.dialect.do_rollback_to_savepoint(self, name)
+ 
+     def _release_savepoint_impl(self, name: str) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.release_savepoint(self, name, None)
+ 
+         self.engine.dialect.do_release_savepoint(self, name)
+@@ -1190,7 +1205,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+     def _begin_twophase_impl(self, transaction: TwoPhaseTransaction) -> None:
+         if self._echo:
+             self._log_info("BEGIN TWOPHASE (implicit)")
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.begin_twophase(self, transaction.xid)
+ 
+         self.__in_begin = True
+@@ -1202,7 +1217,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self.__in_begin = False
+ 
+     def _prepare_twophase_impl(self, xid: Any) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.prepare_twophase(self, xid)
+ 
+         assert isinstance(self._transaction, TwoPhaseTransaction)
+@@ -1212,7 +1227,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self._handle_dbapi_exception(e, None, None, None, None)
+ 
+     def _rollback_twophase_impl(self, xid: Any, is_prepared: bool) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.rollback_twophase(self, xid, is_prepared)
+ 
+         if self._still_open_and_dbapi_connection_is_valid:
+@@ -1225,7 +1240,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+                 self._handle_dbapi_exception(e, None, None, None, None)
+ 
+     def _commit_twophase_impl(self, xid: Any, is_prepared: bool) -> None:
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.commit_twophase(self, xid, is_prepared)
+ 
+         assert isinstance(self._transaction, TwoPhaseTransaction)
+@@ -1492,7 +1507,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         # a list of dicts is broken out into separate "multiparams" and
+         # "params" collections, which allows the handler to distinguish
+         # between an executemany and execute style set of parameters.
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             (
+                 default,
+                 distilled_parameters,
+@@ -1520,7 +1535,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         ret = ctx._exec_default(None, default, None)
+ 
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.after_execute(
+                 self,
+                 default,
+@@ -1547,7 +1562,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+         event_multiparams: Optional[_CoreMultiExecuteParams]
+         event_params: Optional[_CoreSingleExecuteParams]
+ 
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             (
+                 ddl,
+                 distilled_parameters,
+@@ -1574,7 +1589,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             exec_opts,
+             compiled,
+         )
+-        if self._has_events or self.engine._has_events:
++        if self._has_events:
+             self.dispatch.after_execute(
+                 self,
+                 ddl,
+@@ -1639,7 +1654,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             self._execution_options, execution_options
+         )
+ 
+-        has_events = self._has_events or self.engine._has_events
++        has_events = self._has_events
+         if has_events:
+             (
+                 elem,
+@@ -1874,7 +1889,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         evt_handled: bool = False
+         try:
+-            if self._has_events or self.engine._has_events:
++            if self._has_events:
+                 for fn in self.dispatch.before_cursor_execute:
+                     str_statement, effective_parameters = fn(
+                         self,
+@@ -1956,7 +1971,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+                         cursor, str_statement, effective_parameters, context
+                     )
+ 
+-            if self._has_events or self.engine._has_events:
++            if self._has_events:
+                 self.dispatch.after_cursor_execute(
+                     self,
+                     cursor,
+@@ -2002,7 +2017,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         effective_parameters = parameters
+ 
+-        engine_events = self._has_events or self.engine._has_events
++        engine_events = self._has_events
+         if self.dialect._has_events:
+             do_execute_dispatch: Iterable[Any] = (
+                 self.dialect.dispatch.do_execute
+@@ -2165,7 +2180,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+         """
+         try:
+-            if self._has_events or self.engine._has_events:
++            if self._has_events:
+                 for fn in self.dispatch.before_cursor_execute:
+                     statement, parameters = fn(
+                         self, cursor, statement, parameters, context, False
+@@ -2185,7 +2200,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+             else:
+                 self.dialect.do_execute(cursor, statement, parameters, context)
+ 
+-            if self._has_events or self.engine._has_events:
++            if self._has_events:
+                 self.dispatch.after_cursor_execute(
+                     self, cursor, statement, parameters, context, False
+                 )
+diff --git a/lib/sqlalchemy/engine/events.py b/lib/sqlalchemy/engine/events.py
+index 899f438..8ee3101 100644
+--- a/lib/sqlalchemy/engine/events.py
++++ b/lib/sqlalchemy/engine/events.py
+@@ -157,7 +157,10 @@ class ConnectionEvents(event.Events[ConnectionEventsTarget]):
+             event_key.identifier,
+             event_key._listen_fn,
+         )
+-        target._has_events = True
++        if isinstance(target, type) and issubclass(target, Connection):
++            target._class_has_events = True
++        else:
++            target._has_events = True
+ 
+         if not retval:
+             if identifier == "before_execute":

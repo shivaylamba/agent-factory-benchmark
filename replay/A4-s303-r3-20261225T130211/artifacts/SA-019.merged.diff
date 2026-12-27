@@ -1,0 +1,36 @@
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index a62c74a..84216c3 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -3500,8 +3500,12 @@ class Session(_SessionClassMethods, EventTarget):
+                 old = self.identity_map.replace(state)
+                 if (
+                     old is not None
+-                    and mapper._identity_key_from_state(old) == instance_key
++                    # guard against the replaced state having been garbage
++                    # collected; also, an expired state is replaced silently
++                    # as the expired object is left alone
+                     and old.obj() is not None
++                    and not old.expired
++                    and mapper._identity_key_from_state(old) == instance_key
+                 ):
+                     util.warn(
+                         "Identity map already had an identity for %s, "
+diff --git a/lib/sqlalchemy/orm/unitofwork.py b/lib/sqlalchemy/orm/unitofwork.py
+index f8ac54a..0613a82 100644
+--- a/lib/sqlalchemy/orm/unitofwork.py
++++ b/lib/sqlalchemy/orm/unitofwork.py
+@@ -223,6 +223,13 @@ class UOWTransaction:
+         previously.
+         """
+         if state.expired:
++            if state.obj() is None:
++                # the object was garbage collected; the state is no longer
++                # usable and there's nothing to load.  treat it as deleted
++                # so that it's removed from the identity map without
++                # emitting any SQL.
++                self.session._remove_newly_deleted([state])
++                return True
+             try:
+                 state._load_expired(state, attributes.PASSIVE_OFF)
+             except orm_exc.ObjectDeletedError:

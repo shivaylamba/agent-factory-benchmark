@@ -1,0 +1,30 @@
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 26563b3..e537e10 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -446,8 +446,12 @@ class URL(NamedTuple):
+ 
+         for key, value in key_value_pairs:
+             if key in new_keys:
+-                new_keys[key] = util.to_list(new_keys[key])
+-                cast("List[str]", new_keys[key]).append(cast(str, value))
++                # flatten any sequence values into the accumulated list so
++                # that a repeated key always produces one flat sequence of
++                # strings, in the order given
++                new_keys[key] = list(util.to_list(new_keys[key])) + list(
++                    util.to_list(value)
++                )
+             else:
+                 new_keys[key] = (
+                     list(value) if isinstance(value, (list, tuple)) else value
+@@ -460,8 +464,8 @@ class URL(NamedTuple):
+             for k in new_keys:
+                 if k in existing_query:
+                     new_query[k] = tuple(
+-                        util.to_list(existing_query[k])
+-                        + util.to_list(new_keys[k])
++                        list(util.to_list(existing_query[k]))
++                        + list(util.to_list(new_keys[k]))
+                     )
+                 else:
+                     new_query[k] = new_keys[k]

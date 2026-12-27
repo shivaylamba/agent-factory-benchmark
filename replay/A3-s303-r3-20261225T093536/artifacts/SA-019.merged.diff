@@ -1,0 +1,17 @@
+diff --git a/lib/sqlalchemy/orm/session.py b/lib/sqlalchemy/orm/session.py
+index ea36370..7cd88a2 100644
+--- a/lib/sqlalchemy/orm/session.py
++++ b/lib/sqlalchemy/orm/session.py
+@@ -3500,6 +3500,12 @@ class Session(_SessionClassMethods, EventTarget):
+                 old = self.identity_map.replace(state)
+                 if (
+                     old is not None
++                    # an expired state is not loaded here; loading it would
++                    # emit a SELECT for a row that may no longer exist and
++                    # would populate the old object from the newly inserted
++                    # row.  the expired state is simply replaced in the
++                    # identity map without a warning.
++                    and not old.expired
+                     and mapper._identity_key_from_state(old) == instance_key
+                     and old.obj() is not None
+                 ):

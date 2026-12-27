@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+work/
+runs/
+reports/*
+!reports/replay/
+# Large, and rebuilt by `make replay`
+reports/replay/calls.csv
+reports/replay/tickets.csv
+reports/replay/charts/*.svg

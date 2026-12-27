@@ -1,0 +1,27 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 0dcef4d..090ca48 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5033,8 +5033,22 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             r"[\s]?(INITIALLY (DEFERRED|IMMEDIATE)+)?"
+         )
+ 
++    # PostgreSQL 18 temporal foreign keys mark the last column of each
++    # column list with the PERIOD keyword, e.g.
++    # ``FOREIGN KEY (parent_id, PERIOD valid) REFERENCES t(id, PERIOD valid)``.
++    # the keyword is not part of any identifier and is not reflected.
++    _fk_period_re = re.compile(r'(?P<quoted>"(?:[^"]|"")*")|\bPERIOD\b\s*')
++
+     def _parse_fk(self, condef):
+         FK_REGEX = self._fk_regex_pattern
++
++        if "PERIOD" in condef:
++            # remove the PERIOD keyword used by PostgreSQL 18 temporal
++            # foreign keys, leaving quoted identifiers intact
++            condef = self._fk_period_re.sub(
++                lambda m: m.group("quoted") or "", condef
++            )
++
+         m = re.search(FK_REGEX, condef).groups()
+ 
+         (

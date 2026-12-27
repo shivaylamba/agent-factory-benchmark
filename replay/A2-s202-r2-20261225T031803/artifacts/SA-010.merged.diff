@@ -1,0 +1,33 @@
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 56f971f..bc923b6 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -3073,7 +3073,15 @@ class SQLCompiler(Compiled):
+             self.process(element.aggregate_order_by, **kw),
+         )
+ 
+-    def visit_aggregate_strings_func(self, fn, *, use_function_name, **kw):
++    def visit_aggregate_strings_func(
++        self, fn, *, use_function_name=None, **kw
++    ):
++        if use_function_name is None:
++            raise exc.CompileError(
++                f"{self.dialect.name} dialect does not support the "
++                "aggregate_strings function"
++            )
++
+         # aggreagate_order_by attribute is present if visit_function
+         # gave us a Function with aggregate_orderby_inline() as the inner
+         # contents
+@@ -6997,6 +7005,11 @@ class StrSQLCompiler(SQLCompiler):
+             binary.right._compiler_dispatch(self, **kw),
+         )
+ 
++    def visit_aggregate_strings_func(self, fn, **kw):
++        return super().visit_aggregate_strings_func(
++            fn, use_function_name="aggregate_strings", **kw
++        )
++
+     def visit_try_cast(self, cast, **kwargs):
+         return "TRY_CAST(%s AS %s)" % (
+             cast.clause._compiler_dispatch(self, **kwargs),

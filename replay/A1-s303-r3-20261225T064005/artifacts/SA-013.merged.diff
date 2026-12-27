@@ -1,0 +1,37 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 0dcef4d..0a392e9 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5017,11 +5017,14 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+     def _fk_regex_pattern(self):
+         # optionally quoted token
+         qtoken = r'(?:"(?:[^"]|"")+"|[\w]+?)'
++        # a column token, optionally preceded by the PERIOD keyword used by
++        # PostgreSQL 18 temporal foreign keys
++        ctoken = rf"(?:PERIOD\s+)?{qtoken}"
+ 
+         # https://www.postgresql.org/docs/current/static/sql-createtable.html
+         return re.compile(
+             r"FOREIGN KEY \((.*?)\) "
+-            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{qtoken}(?: *, *)?)+)\)"  # noqa: E501
++            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{ctoken}(?: *, *)?)+)\)"  # noqa: E501
+             r"[\s]?(MATCH (FULL|PARTIAL|SIMPLE)+)?"
+             r"[\s]?(?:ON (UPDATE|DELETE) "
+             r"(CASCADE|RESTRICT|NO ACTION|"
+@@ -5053,6 +5056,16 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             initially,
+         ) = m
+ 
++        # PostgreSQL 18 temporal foreign keys mark the last column with the
++        # PERIOD keyword.  It is not part of the column name, so remove it
++        # from the column lists.
++        constrained_columns = re.sub(
++            r"(^|,\s*)PERIOD\s+", r"\1", constrained_columns
++        )
++        referred_columns = re.sub(
++            r"(^|,\s*)PERIOD\s+", r"\1", referred_columns
++        )
++
+         onupdate = (
+             upddelval1
+             if upddelkey1 == "UPDATE"

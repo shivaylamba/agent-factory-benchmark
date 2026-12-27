@@ -1,0 +1,76 @@
+diff --git a/doc/build/changelog/unreleased_21/SA-022.rst b/doc/build/changelog/unreleased_21/SA-022.rst
+new file mode 100644
+index 0000000..c63e237
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/SA-022.rst
+@@ -0,0 +1,13 @@
++.. change::
++    :tags: bug, engine
++    :tickets: SA-022
++
++    The ``hide_parameters`` setting is now honored for SQL statements that are
++    executed separately from the main statement, such as a SQL expression
++    column default that is pre-executed ahead of an INSERT.  These statements
++    now log ``[raw sql] [SQL parameters hidden due to hide_parameters=True]``
++    when parameters are hidden, and otherwise use the same long-value
++    truncation applied to main statement parameter logging.  The setting is
++    also honored when passed using
++    :meth:`_engine.Connection.execution_options` or the ``execution_options``
++    parameter of :meth:`_engine.Connection.execute`.
+diff --git a/lib/sqlalchemy/engine/base.py b/lib/sqlalchemy/engine/base.py
+index a802adf..d4fe592 100644
+--- a/lib/sqlalchemy/engine/base.py
++++ b/lib/sqlalchemy/engine/base.py
+@@ -1831,6 +1831,14 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+                 dialect, context, statement, parameters
+             )
+ 
++    def _hide_parameters(self, context: Optional[ExecutionContext]) -> bool:
++        if context is not None:
++            return context.execution_options.get(
++                "hide_parameters", self.engine.hide_parameters
++            )
++        else:
++            return self.engine.hide_parameters
++
+     def _exec_single_context(
+         self,
+         dialect: Dialect,
+@@ -1886,7 +1894,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+                 stats = context._get_cache_stats()
+ 
+-                if not self.engine.hide_parameters:
++                if not self._hide_parameters(context):
+                     self._log_info(
+                         "[%s] %r",
+                         stats,
+@@ -2073,7 +2081,7 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+                     else:
+                         stats = f"insertmanyvalues{imv_stats}"
+ 
+-                    if not self.engine.hide_parameters:
++                    if not self._hide_parameters(context):
+                         self._log_info(
+                             "[%s] %r",
+                             stats,
+@@ -2169,7 +2177,18 @@ class Connection(ConnectionEventsTarget, inspection.Inspectable["Inspector"]):
+ 
+             if self._echo:
+                 self._log_info(statement)
+-                self._log_info("[raw sql] %r", parameters)
++                if not self._hide_parameters(context):
++                    self._log_info(
++                        "[raw sql] %r",
++                        sql_util._repr_params(
++                            parameters, batches=10, ismulti=False
++                        ),
++                    )
++                else:
++                    self._log_info(
++                        "[raw sql] [SQL parameters hidden due to "
++                        "hide_parameters=True]"
++                    )
+ 
+             for fn in (
+                 ()

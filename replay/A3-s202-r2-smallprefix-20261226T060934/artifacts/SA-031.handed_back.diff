@@ -1,0 +1,52 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 446696a..1a1a213 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6138,6 +6138,14 @@ class Select(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+                 _from_objects(*[elem[0] for elem in self._setup_joins]),
++                _from_objects(
++                    *[
++                        elem[2]
++                        for elem in self._setup_joins
++                        if elem[2] is not None
++                    ]
++                ),
++                _from_objects(*self._from_obj),
+             )
+         )
+ 
+@@ -6151,8 +6159,31 @@ class Select(
+ 
+         # 2. copy FROM collections, adding in joins that we've created.
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
++
++        # a Join that replaces a target or left side of an existing
++        # _setup_joins entry is already part of the join structure and
++        # should not be added to _from_obj separately, else it renders
++        # twice.
++        setup_join_froms = set(
++            itertools.chain(
++                _from_objects(*[elem[0] for elem in self._setup_joins]),
++                _from_objects(
++                    *[
++                        elem[2]
++                        for elem in self._setup_joins
++                        if elem[2] is not None
++                    ]
++                ),
++            )
++        )
++
+         add_froms = (
+-            {f for f in new_froms.values() if isinstance(f, Join)}
++            {
++                new_froms[f]
++                for f in all_the_froms
++                if f not in setup_join_froms
++                and isinstance(new_froms[f], Join)
++            }
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
+         )

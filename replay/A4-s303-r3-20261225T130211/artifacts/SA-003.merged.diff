@@ -1,0 +1,25 @@
+diff --git a/lib/sqlalchemy/orm/strategies.py b/lib/sqlalchemy/orm/strategies.py
+index 403f81e..c924520 100644
+--- a/lib/sqlalchemy/orm/strategies.py
++++ b/lib/sqlalchemy/orm/strategies.py
+@@ -1291,9 +1291,19 @@ class _LoadLazyAttribute:
+             "key": self.key,
+             "strategy_key": self.strategy_key,
+             "loadopt": self.loadopt,
+-            "extra_criteria": (),
++            "extra_criteria": None,
+         }
+ 
++    def __setstate__(self, state):
++        self.__dict__.update(state)
++
++        # an empty tuple may be present from an object that was pickled
++        # before this state was normalized; make sure a criteria-free
++        # loader is not mistaken for one that has criteria when it is
++        # pickled again
++        if isinstance(self.extra_criteria, tuple) and not self.extra_criteria:
++            self.extra_criteria = None
++
+     def __call__(self, state, passive=attributes.PASSIVE_OFF):
+         key = self.key
+         instance_mapper = state.manager.mapper

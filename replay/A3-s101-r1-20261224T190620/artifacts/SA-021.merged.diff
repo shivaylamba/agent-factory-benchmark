@@ -1,0 +1,78 @@
+diff --git a/doc/build/changelog/unreleased_21/sa_021.rst b/doc/build/changelog/unreleased_21/sa_021.rst
+new file mode 100644
+index 0000000..d76f0ff
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/sa_021.rst
+@@ -0,0 +1,18 @@
++.. change::
++    :tags: bug, orm
++    :tickets: SA-021
++
++    Fixed issue where a :paramref:`_orm.relationship.default_factory` set to
++    the plain collection type that a custom
++    :paramref:`_orm.relationship.collection_class` is based on, such as
++    ``dict`` for a collection class produced by
++    :func:`.attribute_keyed_dict`, would raise an ``ArgumentError`` at mapper
++    configuration time.  The plain ``list``, ``set`` or ``dict`` type is now
++    accepted in addition to the exact collection class, and the resulting
++    attribute is still an instance of the configured collection class.  The
++    error message for an invalid factory now names both accepted types when a
++    custom collection class is in use.
++
++    .. seealso::
++
++        :ref:`orm_declarative_native_dataclasses`
+diff --git a/lib/sqlalchemy/orm/relationships.py b/lib/sqlalchemy/orm/relationships.py
+index d0f1a13..44730ce 100644
+--- a/lib/sqlalchemy/orm/relationships.py
++++ b/lib/sqlalchemy/orm/relationships.py
+@@ -1921,16 +1921,40 @@ class RelationshipProperty(
+                 list if is_write_only or is_dynamic else self.collection_class
+             )
+ 
+-            if (
+-                self._attribute_options.dataclasses_default_factory
+-                is not expected_default_factory
++            # a custom collection class also accepts the plain collection
++            # type that it acts as, e.g. ``dict`` for a collection_class
++            # of :func:`.attribute_keyed_dict`.  the factory itself is never
++            # invoked; the ORM creates the collection using the configured
++            # collection_class in all cases.
++            plain_collection_type = util.duck_type_collection(
++                expected_default_factory
++            )
++            if plain_collection_type is expected_default_factory:
++                plain_collection_type = None
++
++            accepted_factories = (expected_default_factory,)
++            if plain_collection_type is not None:
++                accepted_factories += (plain_collection_type,)
++
++            if not any(
++                self._attribute_options.dataclasses_default_factory is factory
++                for factory in accepted_factories
+             ):
+-                raise sa_exc.ArgumentError(
+-                    "For relationship "
+-                    f"{self._format_as_string(cls, key)} using "
+-                    "dataclass options, default_factory must be exactly "
+-                    f"{expected_default_factory}"
+-                )
++                if plain_collection_type is None:
++                    raise sa_exc.ArgumentError(
++                        "For relationship "
++                        f"{self._format_as_string(cls, key)} using "
++                        "dataclass options, default_factory must be exactly "
++                        f"{expected_default_factory}"
++                    )
++                else:
++                    raise sa_exc.ArgumentError(
++                        "For relationship "
++                        f"{self._format_as_string(cls, key)} using "
++                        "dataclass options, default_factory must be exactly "
++                        f"{expected_default_factory} or "
++                        f"{plain_collection_type}"
++                    )
+ 
+     @util.preload_module("sqlalchemy.orm.mapper")
+     def _setup_entity(self, __argument: Any = None, /) -> None:

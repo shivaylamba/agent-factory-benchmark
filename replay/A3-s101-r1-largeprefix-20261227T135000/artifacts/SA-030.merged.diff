@@ -1,0 +1,71 @@
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 26563b3..7865212 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -28,6 +28,7 @@ from typing import NamedTuple
+ from typing import Optional
+ from typing import overload
+ from typing import Sequence
++from typing import Set
+ from typing import Tuple
+ from typing import Type
+ from typing import Union
+@@ -442,16 +443,25 @@ class URL(NamedTuple):
+         """  # noqa: E501
+ 
+         existing_query = self.query
+-        new_keys: Dict[str, Union[str, List[str]]] = {}
++        new_keys: Dict[str, List[str]] = {}
++        sequence_keys: Set[str] = set()
+ 
+         for key, value in key_value_pairs:
+-            if key in new_keys:
+-                new_keys[key] = util.to_list(new_keys[key])
+-                cast("List[str]", new_keys[key]).append(cast(str, value))
++            if isinstance(value, (list, tuple)):
++                # a sequence of values for this key; flatten it into the
++                # collection of values so that a repeated key produces a
++                # single flat tuple rather than a nested one
++                sequence_keys.add(key)
++                new_keys.setdefault(key, []).extend(value)
+             else:
+-                new_keys[key] = (
+-                    list(value) if isinstance(value, (list, tuple)) else value
+-                )
++                new_keys.setdefault(key, []).append(value)
++
++        def _final_value(key: str) -> Union[str, Tuple[str, ...]]:
++            values = new_keys[key]
++            if len(values) == 1 and key not in sequence_keys:
++                return values[0]
++            else:
++                return tuple(values)
+ 
+         new_query: Mapping[str, Union[str, Sequence[str]]]
+         if append:
+@@ -460,11 +470,10 @@ class URL(NamedTuple):
+             for k in new_keys:
+                 if k in existing_query:
+                     new_query[k] = tuple(
+-                        util.to_list(existing_query[k])
+-                        + util.to_list(new_keys[k])
++                        util.to_list(existing_query[k]) + new_keys[k]
+                     )
+                 else:
+-                    new_query[k] = new_keys[k]
++                    new_query[k] = _final_value(k)
+ 
+             new_query.update(
+                 {
+@@ -474,10 +483,7 @@ class URL(NamedTuple):
+             )
+         else:
+             new_query = self.query.union(
+-                {
+-                    k: tuple(v) if isinstance(v, list) else v
+-                    for k, v in new_keys.items()
+-                }
++                {k: _final_value(k) for k in new_keys}
+             )
+         return self.set(query=new_query)
+ 

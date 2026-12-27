@@ -1,0 +1,42 @@
+diff --git a/doc/build/changelog/unreleased_21/SA-004.rst b/doc/build/changelog/unreleased_21/SA-004.rst
+new file mode 100644
+index 0000000..b2ce693
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/SA-004.rst
+@@ -0,0 +1,15 @@
++.. change::
++    :tags: bug, sql
++    :tickets: SA-004
++
++    Fixed rendering of an alias of an aliased :class:`_sql.CTE`.  Calling
++    :meth:`_sql.CTE.alias` on an object that was itself produced by
++    :meth:`_sql.CTE.alias` would render a FROM clause that referred to the
++    intermediate alias name, which never appears in the WITH clause, rather
++    than to the name of the original CTE.  The FROM clause now resolves an
++    alias chain back to the original CTE name, e.g. ``FROM c AS a2`` for
++    ``c.alias("a1").alias("a2")``, while each alias in the chain keeps its
++    own distinct name and cache key.  This applies equally to longer alias
++    chains, anonymous aliases, recursive CTEs and nesting CTEs, and a
++    statement that refers to several aliases of the same CTE emits that CTE
++    only once in the WITH clause.
+diff --git a/lib/sqlalchemy/sql/compiler.py b/lib/sqlalchemy/sql/compiler.py
+index 49569ee..1f6bdb8 100644
+--- a/lib/sqlalchemy/sql/compiler.py
++++ b/lib/sqlalchemy/sql/compiler.py
+@@ -4358,8 +4358,15 @@ class SQLCompiler(Compiled):
+             return None
+ 
+         if cte._cte_alias is not None:
++            # for an alias of an alias, refer to the name of the original
++            # CTE, which is the only name that will be present in the
++            # WITH clause.  the intermediate alias names are not rendered
++            # anywhere, so they can't be used in the FROM clause.
+             pre_alias_cte = cte._cte_alias
+-            cte_pre_alias_name = cte._cte_alias.name
++            while pre_alias_cte._cte_alias is not None:
++                pre_alias_cte = pre_alias_cte._cte_alias
++
++            cte_pre_alias_name = pre_alias_cte.name
+             if isinstance(cte_pre_alias_name, elements._truncated_label):
+                 cte_pre_alias_name = self._truncated_identifier(
+                     "alias", cte_pre_alias_name

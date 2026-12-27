@@ -1,0 +1,50 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..65b4bd4 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -1654,6 +1654,25 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+         """
+         return Select(self.left, self.right).select_from(self)
+ 
++    @classmethod
++    def _flat_alias_name(
++        cls, name: Optional[str], element: FromClause
++    ) -> Optional[str]:
++        """derive the per-element alias name used by a "flat" alias.
++
++        Elements that have no name of their own, e.g. anonymous aliases,
++        get ``None`` so that a fresh anonymous name is generated for them,
++        rather than deriving a name from their internal anonymous
++        placeholder.
++
++        """
++        if not name or not isinstance(element, NamedFromClause):
++            return name
++        elif isinstance(element.name, _anonymous_label):
++            return None
++        else:
++            return f"{name}_{element.name}"
++
+     @util.preload_module("sqlalchemy.sql.util")
+     def _anonymous_fromclause(
+         self, name: Optional[str] = None, flat: bool = False
+@@ -1663,17 +1682,11 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+             if isinstance(self.left, (FromGrouping, Join)):
+                 left_name = name  # will recurse
+             else:
+-                if name and isinstance(self.left, NamedFromClause):
+-                    left_name = f"{name}_{self.left.name}"
+-                else:
+-                    left_name = name
++                left_name = self._flat_alias_name(name, self.left)
+             if isinstance(self.right, (FromGrouping, Join)):
+                 right_name = name  # will recurse
+             else:
+-                if name and isinstance(self.right, NamedFromClause):
+-                    right_name = f"{name}_{self.right.name}"
+-                else:
+-                    right_name = name
++                right_name = self._flat_alias_name(name, self.right)
+             left_a, right_a = (
+                 self.left._anonymous_fromclause(name=left_name, flat=flat),
+                 self.right._anonymous_fromclause(name=right_name, flat=flat),

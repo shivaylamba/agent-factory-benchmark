@@ -1,0 +1,85 @@
+diff --git a/doc/build/changelog/unreleased_21/13523.rst b/doc/build/changelog/unreleased_21/13523.rst
+new file mode 100644
+index 0000000..d2f92ed
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/13523.rst
+@@ -0,0 +1,18 @@
++.. change::
++    :tags: bug, orm
++    :tickets: 13523
++
++    Fixed issue where loader options nested beneath
++    :func:`_orm.selectin_polymorphic`, such as a further
++    :func:`_orm.selectinload` against a relationship of one of the
++    polymorphic subclasses, would be skipped on any execution of a
++    structurally similar statement that followed an earlier execution on the
++    same :class:`_engine.Engine`.  The subclass SELECT emitted by
++    :func:`_orm.selectin_polymorphic` was built from the loader options of the
++    statement being executed rather than the options that were actually
++    present in the compiled state, so once the compiled statement cache was
++    populated the nested option paths no longer matched and the options were
++    silently dropped.  The nested options are now taken from the compiled
++    state and adapted to the current execution, which also ensures that any
++    criteria present in those options use the bound parameters of the
++    statement being run.
+diff --git a/lib/sqlalchemy/orm/loading.py b/lib/sqlalchemy/orm/loading.py
+index ef25362..9950f54 100644
+--- a/lib/sqlalchemy/orm/loading.py
++++ b/lib/sqlalchemy/orm/loading.py
+@@ -1299,15 +1299,33 @@ def _load_subclass_via_in(
+ 
+         orig_query = context.query
+ 
++        # the loader options that were actually processed into the compile
++        # state are those of the statement that was compiled, which may be a
++        # cached statement from an earlier, structurally identical execution.
++        # the paths inside those options are keyed to the entities of that
++        # statement, which is also what the "current_path" we are given is
++        # relative to.  so use the cached options here, adapting any
++        # per-execution criteria to the parameters of the statement that is
++        # being run right now.  using the options of the current statement
++        # instead would cause nested options to be silently dropped whenever
++        # the compiled cache was hit.  See #13523
++        cached_options = context.compile_state.select_statement._with_options
++        uncached_options = orig_query._with_options
++        if cached_options is uncached_options:
++            with_options = cached_options
++        else:
++            with_options = tuple(
++                opt._adapt_cached_option_to_uncached_option(context, uncached)
++                for opt, uncached in zip(cached_options, uncached_options)
++            )
++
+         if path.parent:
+             enable_opt_lcl = enable_opt._prepend_path(path)
+             disable_opt_lcl = disable_opt._prepend_path(path)
+         else:
+             enable_opt_lcl = enable_opt
+             disable_opt_lcl = disable_opt
+-        options = (
+-            (enable_opt_lcl,) + orig_query._with_options + (disable_opt_lcl,)
+-        )
++        options = (enable_opt_lcl,) + with_options + (disable_opt_lcl,)
+ 
+         q2 = q.options(*options)
+ 
+diff --git a/lib/sqlalchemy/orm/strategy_options.py b/lib/sqlalchemy/orm/strategy_options.py
+index 60354e6..a9ff4f9 100644
+--- a/lib/sqlalchemy/orm/strategy_options.py
++++ b/lib/sqlalchemy/orm/strategy_options.py
+@@ -932,6 +932,15 @@ class _AbstractLoad(traversals.GenerativeOnTraversal, LoaderOption):
+         """implemented by subclasses"""
+         raise NotImplementedError()
+ 
++    def _adapt_cached_option_to_uncached_option(
++        self, context: QueryContext, uncached_opt: ORMOption
++    ) -> ORMOption:
++        """adapt this (cached) loader option to the equivalent option object
++        that was passed with the statement being executed right now.
++
++        """
++        return self
++
+     @classmethod
+     def _chop_path(
+         cls,

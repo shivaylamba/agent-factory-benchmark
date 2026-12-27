@@ -1,0 +1,13 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index e10a805..08007c4 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2683,6 +2683,8 @@ class MySQLTypeCompiler(
+     ) -> str:
+         quoted_enums = []
+         for e in enumerated_values:
++            if self.dialect._backslash_escapes:
++                e = e.replace("\\", "\\\\")
+             if self.dialect.identifier_preparer._double_percents:
+                 e = e.replace("%", "%%")
+             quoted_enums.append("'%s'" % e.replace("'", "''"))

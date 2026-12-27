@@ -1,0 +1,45 @@
+diff --git a/lib/sqlalchemy/orm/loading.py b/lib/sqlalchemy/orm/loading.py
+index ef25362..7ba555a 100644
+--- a/lib/sqlalchemy/orm/loading.py
++++ b/lib/sqlalchemy/orm/loading.py
+@@ -1297,7 +1297,30 @@ def _load_subclass_via_in(
+             if not states:
+                 return
+ 
+-        orig_query = context.query
++        # the query that we are loading against is derived from the cached
++        # statement, so its entities (e.g. AliasedInsp objects from
++        # with_polymorphic()) are the ones that are present in the paths of
++        # the loader options.  use the cached statement's options, adapting
++        # any "extra_criteria" to the bound parameters of the statement
++        # currently being executed, so that options chained beneath
++        # selectin_polymorphic() are not dropped when a structurally similar
++        # statement was compiled and cached earlier.
++        orig_query = context.compile_state.select_statement
++
++        if orig_query is context.user_passed_query:
++            new_options = orig_query._with_options
++        else:
++            cached_options = orig_query._with_options
++            uncached_options = context.user_passed_query._with_options
++
++            new_options = [
++                orig_opt._adapt_cached_option_to_uncached_option(
++                    context, uncached_opt
++                )
++                for orig_opt, uncached_opt in zip(
++                    cached_options, uncached_options
++                )
++            ]
+ 
+         if path.parent:
+             enable_opt_lcl = enable_opt._prepend_path(path)
+@@ -1306,7 +1329,7 @@ def _load_subclass_via_in(
+             enable_opt_lcl = enable_opt
+             disable_opt_lcl = disable_opt
+         options = (
+-            (enable_opt_lcl,) + orig_query._with_options + (disable_opt_lcl,)
++            (enable_opt_lcl,) + tuple(new_options) + (disable_opt_lcl,)
+         )
+ 
+         q2 = q.options(*options)

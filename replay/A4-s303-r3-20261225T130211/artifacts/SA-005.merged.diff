@@ -1,0 +1,39 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..30e8164 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -1662,18 +1662,30 @@ class Join(roles.DMLTableRole, FromClause[_KeyColCC_co]):
+         if flat:
+             if isinstance(self.left, (FromGrouping, Join)):
+                 left_name = name  # will recurse
+-            else:
+-                if name and isinstance(self.left, NamedFromClause):
++            elif isinstance(self.left, NamedFromClause):
++                if isinstance(self.left.name, _anonymous_label):
++                    # element has no name of its own; give it a fresh
++                    # anonymous alias
++                    left_name = None
++                elif name:
+                     left_name = f"{name}_{self.left.name}"
+                 else:
+                     left_name = name
++            else:
++                left_name = name
+             if isinstance(self.right, (FromGrouping, Join)):
+                 right_name = name  # will recurse
+-            else:
+-                if name and isinstance(self.right, NamedFromClause):
++            elif isinstance(self.right, NamedFromClause):
++                if isinstance(self.right.name, _anonymous_label):
++                    # element has no name of its own; give it a fresh
++                    # anonymous alias
++                    right_name = None
++                elif name:
+                     right_name = f"{name}_{self.right.name}"
+                 else:
+                     right_name = name
++            else:
++                right_name = name
+             left_a, right_a = (
+                 self.left._anonymous_fromclause(name=left_name, flat=flat),
+                 self.right._anonymous_fromclause(name=right_name, flat=flat),

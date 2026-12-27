@@ -1,0 +1,34 @@
+diff --git a/doc/build/changelog/unreleased_21/bugfix_core.rst b/doc/build/changelog/unreleased_21/bugfix_core.rst
+new file mode 100644
+index 0000000..116e36d
+--- /dev/null
++++ b/doc/build/changelog/unreleased_21/bugfix_core.rst
+@@ -0,0 +1,12 @@
++.. change::
++    :tags: bug, engine
++    :tickets: SA-030
++
++    Fixed issue in :meth:`_engine.URL.update_query_pairs` where a key that
++    appeared more than once, with one of the values being a list or tuple of
++    strings, would be collected into a nested tuple within
++    :attr:`_engine.URL.query` rather than a single flat tuple of strings.
++    This caused rendering the URL with ``str()`` to fail.  Values are now
++    flattened in the order they were supplied, and when ``append=True`` is
++    used, values already present in the URL for that key are placed first,
++    followed by the newly supplied values.
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 08b74d1..7662527 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -447,7 +447,10 @@ class URL(NamedTuple):
+         for key, value in key_value_pairs:
+             if key in new_keys:
+                 new_keys[key] = util.to_list(new_keys[key])
+-                cast("List[str]", new_keys[key]).append(cast(str, value))
++                # a value may itself be a sequence of strings; flatten it
++                # into the collection rather than nesting it, so that the
++                # resulting tuple contains only strings
++                cast("List[str]", new_keys[key]).extend(util.to_list(value))
+             else:
+                 new_keys[key] = (
+                     list(value) if isinstance(value, (list, tuple)) else value

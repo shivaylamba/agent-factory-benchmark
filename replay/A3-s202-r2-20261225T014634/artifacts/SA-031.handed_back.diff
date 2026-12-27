@@ -1,0 +1,47 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 3c14dd2..c4d9abf 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -6134,12 +6134,12 @@ class Select(
+         # 1. keep a dictionary of the froms we've cloned, and what
+         # they've become.  This allows us to ensure the same cloned from
+         # is used when other items such as columns are "cloned"
+-
+         all_the_froms = set(
+             itertools.chain(
+                 _from_objects(*self._raw_columns),
+                 _from_objects(*self._where_criteria),
+                 _from_objects(*[elem[0] for elem in self._setup_joins]),
++                self._from_obj,
+             )
+         )
+ 
+@@ -6155,6 +6155,16 @@ class Select(
+         existing_from_obj = [clone(f, **kw) for f in self._from_obj]
+         add_froms = (
+             {f for f in new_froms.values() if isinstance(f, Join)}
++            # a join that is the target of a _setup_joins entry is already
++            # rendered as part of that join, so don't add it to _from_obj
++            # a second time
++            .difference(
++                {
++                    new_froms[elem[0]]
++                    for elem in self._setup_joins
++                    if elem[0] in new_froms
++                }
++            )
+             .difference(all_the_froms)
+             .difference(existing_from_obj)
+         )
+diff --git a/lib/sqlalchemy/sql/visitors.py b/lib/sqlalchemy/sql/visitors.py
+index 44c080b..c6175d2 100644
+--- a/lib/sqlalchemy/sql/visitors.py
++++ b/lib/sqlalchemy/sql/visitors.py
+@@ -1132,6 +1132,7 @@ def replacement_traverse(
+             newelem = replace(elem)
+             if newelem is not None:
+                 stop_on.add(id(newelem))
++                cloned[id(elem)] = newelem
+                 return newelem  # type: ignore[no-any-return]
+             else:
+                 # base "already seen" on id(), not hash, so that we don't

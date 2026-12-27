@@ -1,0 +1,42 @@
+diff --git a/lib/sqlalchemy/dialects/mysql/base.py b/lib/sqlalchemy/dialects/mysql/base.py
+index 1e934a3..83e5994 100644
+--- a/lib/sqlalchemy/dialects/mysql/base.py
++++ b/lib/sqlalchemy/dialects/mysql/base.py
+@@ -2135,8 +2135,15 @@ class MySQLDDLCompiler(
+             "SUBPARTITION_BY",
+         ]
+ 
+-        nonpart_options = set(opts).difference(partition_options)
+-        part_options = set(opts).intersection(partition_options)
++        # options are rendered in the order in which the <dialect>_<argname>
++        # keyword arguments were passed to the Table, so that the DDL is
++        # deterministic across processes.  topological.sort() maintains this
++        # order for options that have no relative dependency, and applies the
++        # mandated relative positions (e.g. charset before collate,
++        # PARTITION BY before PARTITIONS) on top of it.  Sets must not be
++        # used here as their iteration order is hash-dependent.
++        nonpart_options = [k for k in opts if k not in partition_options]
++        part_options = [k for k in opts if k in partition_options]
+ 
+         for opt in topological.sort(
+             [
+diff --git a/lib/sqlalchemy/sql/base.py b/lib/sqlalchemy/sql/base.py
+index 0fd032c..8d317e9 100644
+--- a/lib/sqlalchemy/sql/base.py
++++ b/lib/sqlalchemy/sql/base.py
+@@ -453,7 +453,14 @@ class _DialectArgDict(MutableMapping[str, Any]):
+         return len(set(self._non_defaults).union(self._defaults))
+ 
+     def __iter__(self) -> Iterator[str]:
+-        return iter(set(self._non_defaults).union(self._defaults))
++        # iteration order follows the order in which arguments were
++        # received, so that rendering of dialect-specific options is
++        # deterministic across processes; set iteration must not be used
++        # as its order is hash-dependent.
++        return iter(
++            list(self._non_defaults)
++            + [k for k in self._defaults if k not in self._non_defaults]
++        )
+ 
+     def __getitem__(self, key: str) -> Any:
+         if key in self._non_defaults:

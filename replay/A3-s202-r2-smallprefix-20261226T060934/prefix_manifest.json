@@ -1,0 +1,50 @@
+{
+  "builder": {
+    "prefix_sha256": "824665a81838ec23d123a7d2bc85aef2cb2608948227b56c71452ccbc1f5d120",
+    "snapshot_sha256": "f3f58e50506757136eeaa48edb676a561c6d0126a87b7f95d350ad8070dd8bc0",
+    "bytes": 37699,
+    "estimated_tokens": 10472,
+    "tier1_files": [
+      "lib/sqlalchemy/dialects/__init__.py",
+      "lib/sqlalchemy/dialects/mssql/__init__.py",
+      "lib/sqlalchemy/dialects/mysql/mariadb.py",
+      "lib/sqlalchemy/dialects/oracle/__init__.py",
+      "lib/sqlalchemy/ext/__init__.py"
+    ],
+    "tier2_outlines": [
+      "lib/sqlalchemy/__init__.py",
+      "lib/sqlalchemy/dialects/mssql/provision.py",
+      "lib/sqlalchemy/dialects/postgresql/base.py",
+      "lib/sqlalchemy/engine/create.py",
+      "lib/sqlalchemy/engine/processors.py",
+      "lib/sqlalchemy/orm/decl_base.py",
+      "lib/sqlalchemy/orm/session.py",
+      "lib/sqlalchemy/sql/__init__.py"
+    ],
+    "tier3_files": 217
+  },
+  "boss": {
+    "prefix_sha256": "1420577d873d69f312639b0bb23f80d841dd93d573b290caee2381bbe32b0852",
+    "snapshot_sha256": "f3f58e50506757136eeaa48edb676a561c6d0126a87b7f95d350ad8070dd8bc0",
+    "bytes": 36974,
+    "estimated_tokens": 10271,
+    "tier1_files": [
+      "lib/sqlalchemy/dialects/__init__.py",
+      "lib/sqlalchemy/dialects/mssql/__init__.py",
+      "lib/sqlalchemy/dialects/mysql/mariadb.py",
+      "lib/sqlalchemy/dialects/oracle/__init__.py",
+      "lib/sqlalchemy/ext/__init__.py"
+    ],
+    "tier2_outlines": [
+      "lib/sqlalchemy/__init__.py",
+      "lib/sqlalchemy/dialects/mssql/provision.py",
+      "lib/sqlalchemy/dialects/postgresql/base.py",
+      "lib/sqlalchemy/engine/create.py",
+      "lib/sqlalchemy/engine/processors.py",
+      "lib/sqlalchemy/orm/decl_base.py",
+      "lib/sqlalchemy/orm/session.py",
+      "lib/sqlalchemy/sql/__init__.py"
+    ],
+    "tier3_files": 217
+  }
+}

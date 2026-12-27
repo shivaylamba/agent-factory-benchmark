@@ -1,0 +1,48 @@
+diff --git a/lib/sqlalchemy/dialects/postgresql/base.py b/lib/sqlalchemy/dialects/postgresql/base.py
+index 0dcef4d..9aa5fa1 100644
+--- a/lib/sqlalchemy/dialects/postgresql/base.py
++++ b/lib/sqlalchemy/dialects/postgresql/base.py
+@@ -5018,10 +5018,16 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+         # optionally quoted token
+         qtoken = r'(?:"(?:[^"]|"")+"|[\w]+?)'
+ 
++        # PostgreSQL 18 temporal foreign keys mark the last column of the
++        # constraint with the PERIOD keyword, e.g.
++        # "FOREIGN KEY (parent_id, PERIOD valid)".  The keyword is not part
++        # of the column name and is removed from the parsed column lists.
++        period = r"(?:PERIOD\s+)?"
++
+         # https://www.postgresql.org/docs/current/static/sql-createtable.html
+         return re.compile(
+             r"FOREIGN KEY \((.*?)\) "
+-            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{qtoken}(?: *, *)?)+)\)"  # noqa: E501
++            rf"REFERENCES (?:({qtoken})\.)?({qtoken})\(((?:{period}{qtoken}(?: *, *)?)+)\)"  # noqa: E501
+             r"[\s]?(MATCH (FULL|PARTIAL|SIMPLE)+)?"
+             r"[\s]?(?:ON (UPDATE|DELETE) "
+             r"(CASCADE|RESTRICT|NO ACTION|"
+@@ -5033,6 +5039,14 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             r"[\s]?(INITIALLY (DEFERRED|IMMEDIATE)+)?"
+         )
+ 
++    @util.memoized_property
++    def _fk_period_regex(self):
++        # matches the PERIOD keyword that PostgreSQL 18 temporal foreign
++        # keys place in front of the last column of the constraint, e.g.
++        # "FOREIGN KEY (parent_id, PERIOD valid)".  The whitespace that
++        # precedes the keyword is preserved.
++        return re.compile(r"(?:(?<=,)(\s*)|^)PERIOD\s+")
++
+     def _parse_fk(self, condef):
+         FK_REGEX = self._fk_regex_pattern
+         m = re.search(FK_REGEX, condef).groups()
+@@ -5053,6 +5067,10 @@ class PGDialect(default._BackendsMultiReflection, default.DefaultDialect):
+             initially,
+         ) = m
+ 
++        period_re = self._fk_period_regex
++        constrained_columns = period_re.sub(r"\1", constrained_columns)
++        referred_columns = period_re.sub(r"\1", referred_columns)
++
+         onupdate = (
+             upddelval1
+             if upddelkey1 == "UPDATE"

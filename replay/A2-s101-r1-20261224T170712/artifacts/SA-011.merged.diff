@@ -1,0 +1,21 @@
+diff --git a/lib/sqlalchemy/dialects/mssql/base.py b/lib/sqlalchemy/dialects/mssql/base.py
+index 4781099..54cedee 100644
+--- a/lib/sqlalchemy/dialects/mssql/base.py
++++ b/lib/sqlalchemy/dialects/mssql/base.py
+@@ -2098,6 +2098,16 @@ class MSSQLCompiler(compiler.SQLCompiler):
+             self.process(binary.right, **kw),
+         )
+ 
++    def visit_truediv_binary(self, binary, operator, **kw):
++        if self.dialect.div_is_floordiv:
++            return (
++                self.process(binary.left, **kw)
++                + " / "
++                + "(%s + 0.0)" % self.process(binary.right, **kw)
++            )
++        else:
++            return super().visit_truediv_binary(binary, operator, **kw)
++
+     def visit_true(self, expr, **kw):
+         return "1"
+ 

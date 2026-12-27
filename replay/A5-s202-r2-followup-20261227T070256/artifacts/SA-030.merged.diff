@@ -1,0 +1,31 @@
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index 8a4a892..3b131ff 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -400,7 +400,7 @@ class URL(NamedTuple):
+ 
+     def update_query_pairs(
+         self,
+-        key_value_pairs: Iterable[Tuple[str, Union[str, List[str]]]],
++        key_value_pairs: Iterable[Tuple[str, Union[str, Sequence[str]]]],
+         append: bool = False,
+     ) -> URL:
+         """Return a new :class:`_engine.URL` object with the
+@@ -447,7 +447,7 @@ class URL(NamedTuple):
+         for key, value in key_value_pairs:
+             if key in new_keys:
+                 new_keys[key] = util.to_list(new_keys[key])
+-                cast("List[str]", new_keys[key]).append(cast(str, value))
++                cast("List[str]", new_keys[key]).extend(util.to_list(value))
+             else:
+                 new_keys[key] = (
+                     list(value) if isinstance(value, (list, tuple)) else value
+@@ -483,7 +483,7 @@ class URL(NamedTuple):
+ 
+     def update_query_dict(
+         self,
+-        query_parameters: Mapping[str, Union[str, List[str]]],
++        query_parameters: Mapping[str, Union[str, Sequence[str]]],
+         append: bool = False,
+     ) -> URL:
+         """Return a new :class:`_engine.URL` object with the

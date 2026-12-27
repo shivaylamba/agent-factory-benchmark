@@ -1,0 +1,24 @@
+diff --git a/lib/sqlalchemy/sql/selectable.py b/lib/sqlalchemy/sql/selectable.py
+index 36d9486..dc3b4fd 100644
+--- a/lib/sqlalchemy/sql/selectable.py
++++ b/lib/sqlalchemy/sql/selectable.py
+@@ -2286,12 +2286,18 @@ class CTE(
+             :func:`_expression.alias`
+ 
+         """
++        # an alias of an alias should still refer to the original CTE
++        # when rendering, rather than to the intermediate alias.  the
++        # compiler uses ``_cte_alias`` as the CTE that is rendered in the
++        # WITH clause, so keep this pointing at the original CTE.
++        _cte_alias = self._cte_alias if self._cte_alias is not None else self
++
+         return CTE._construct(
+             self.element,
+             name=name,
+             recursive=self.recursive,
+             nesting=self.nesting,
+-            _cte_alias=self,
++            _cte_alias=_cte_alias,
+             _prefixes=self._prefixes,
+             _suffixes=self._suffixes,
+         )

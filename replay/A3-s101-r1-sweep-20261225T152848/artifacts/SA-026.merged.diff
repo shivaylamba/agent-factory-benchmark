@@ -1,0 +1,26 @@
+diff --git a/lib/sqlalchemy/engine/url.py b/lib/sqlalchemy/engine/url.py
+index e764d87..34dc12c 100644
+--- a/lib/sqlalchemy/engine/url.py
++++ b/lib/sqlalchemy/engine/url.py
+@@ -567,7 +567,11 @@ class URL(NamedTuple):
+ 
+         """
+ 
+-        if not set(names).intersection(self.query):
++        # normalize the given iterable up front; it may be a generator or
++        # other single-use iterator which can only be consumed once
++        names_set = set(names)
++
++        if not names_set.intersection(self.query):
+             return self
+ 
+         return URL(
+@@ -580,7 +584,7 @@ class URL(NamedTuple):
+             util.immutabledict(
+                 {
+                     key: self.query[key]
+-                    for key in set(self.query).difference(names)
++                    for key in set(self.query).difference(names_set)
+                 }
+             ),
+         )
